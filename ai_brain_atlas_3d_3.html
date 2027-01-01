@@ -1,0 +1,1982 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>AI Brain Atlas 3D — Created by Kaid · Built with Gemini</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      color-scheme: dark;
+      --sat: env(safe-area-inset-top, 0px);
+      --sab: env(safe-area-inset-bottom, 0px);
+      --sal: env(safe-area-inset-left, 0px);
+      --sar: env(safe-area-inset-right, 0px);
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background-color: #02040a;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #e2e8f0;
+      user-select: none;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    #canvasContainer {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    #labelsLayer {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 6;
+    }
+
+    .atlas-label {
+      position: absolute;
+      top: 0;
+      left: 0;
+      pointer-events: auto;
+      cursor: pointer;
+      white-space: nowrap;
+      will-change: transform, opacity;
+      transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .atlas-label.orb-label {
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      font-size: 10px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(3, 7, 18, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #ffffff;
+    }
+    .atlas-label.orb-label:hover,
+    .atlas-label.orb-label.selected {
+      background: rgba(15, 23, 42, 0.96);
+      border-color: rgba(255, 255, 255, 0.65);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+      z-index: 20;
+    }
+
+    .atlas-label.crystal-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 10px;
+      background: rgba(6, 11, 25, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #f8fafc;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+    }
+    .atlas-label.crystal-label:hover {
+      border-color: #ffffff;
+      transform: scale(1.06);
+      z-index: 30;
+    }
+
+    .glass-panel {
+      background: rgba(5, 10, 24, 0.78);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.52);
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    .hud-fade {
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    body.zen-mode .hud-hideable {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+    body.zen-mode #labelsLayer {
+      opacity: 0.25;
+    }
+
+    .rare-badge {
+      background: linear-gradient(135deg, #facc15, #f97316);
+      color: #090d16;
+      font-weight: 800;
+      font-size: 8px;
+      padding: 1px 4px;
+      border-radius: 4px;
+      letter-spacing: 0.06em;
+      margin-left: 4px;
+    }
+
+    /* Toast notification */
+    #toastBox {
+      position: fixed;
+      top: calc(var(--sat) + 74px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-12px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 90;
+    }
+    #toastBox.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Dossier slide animation */
+    #dossierDrawer {
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+    #dossierDrawer.closed {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(100%);
+    }
+    @media (min-width: 768px) {
+      #dossierDrawer.closed {
+        transform: translateX(110%);
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D WebGL Canvas Container -->
+  <div id="canvasContainer"></div>
+
+  <!-- Projected 2D HTML Labels Layer -->
+  <div id="labelsLayer"></div>
+
+  <!-- Toast Message Box (replaces alert) -->
+  <div id="toastBox" class="glass-panel rounded-full px-4 py-2 text-xs font-medium text-sky-100 border-sky-400/35">
+    <span id="toastText">Ready</span>
+  </div>
+
+  <!-- TOP HUD BAR -->
+  <header class="hud-fade hud-hideable fixed top-0 left-0 right-0 z-30 pointer-events-none"
+          style="padding: calc(var(--sat) + 10px) calc(var(--sar) + 12px) 0 calc(var(--sal) + 12px);">
+    <div class="max-w-[1600px] mx-auto flex flex-col gap-2">
+      <!-- Row 1: Brand + Discovery + Action Buttons -->
+      <div class="flex items-center justify-between gap-2">
+        <!-- Brand & Credits -->
+        <div class="glass-panel pointer-events-auto rounded-2xl px-3.5 py-2 flex items-center gap-3 min-w-0">
+          <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-400 via-indigo-500 to-fuchsia-500 flex items-center justify-center shrink-0 shadow-lg shadow-sky-500/25">
+            <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h1 class="text-xs sm:text-sm font-extrabold tracking-wide text-white truncate">AI BRAIN ATLAS 3D</h1>
+              <span class="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-amber-400/15 text-amber-300 border border-amber-400/30">2026 FRONTIER</span>
+            </div>
+            <p class="text-[10px] text-slate-300/90 truncate">
+              Created by <span class="text-sky-300 font-semibold">Kaid</span> · Built with <span class="text-fuchsia-300 font-semibold">Gemini</span>
+            </p>
+          </div>
+        </div>
+
+        <!-- Center Status Pill (Desktop) -->
+        <div class="hidden lg:flex glass-panel pointer-events-auto rounded-full px-4 py-1.5 items-center gap-3 text-[11px]">
+          <span class="flex items-center gap-1.5">
+            <span id="depthDot" class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+            <span id="depthLabel" class="font-mono-tech text-sky-200 font-semibold tracking-wider">MACRO CORTEX</span>
+          </span>
+          <span class="text-slate-600">|</span>
+          <span class="text-slate-300">Discovered: <strong id="discoveryCountDesktop" class="text-emerald-300 font-mono-tech">0 / 88</strong></span>
+          <span class="text-slate-600">|</span>
+          <div class="flex items-center gap-1" id="cortexModeGroupDesktop">
+            <button data-mode="hologram" class="cortex-btn px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/25 text-sky-200 border border-sky-400/40">Hologram</button>
+            <button data-mode="synaptic" class="cortex-btn px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-400 hover:text-white">Synaptic</button>
+            <button data-mode="xray" class="cortex-btn px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-400 hover:text-white">X-Ray</button>
+            <button data-mode="sculpted" class="cortex-btn px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-400 hover:text-white">Sculpted</button>
+          </div>
+        </div>
+
+        <!-- Right Action Controls -->
+        <div class="flex items-center gap-1.5 pointer-events-auto">
+          <div class="lg:hidden glass-panel rounded-xl px-2.5 py-1.5 text-[10px] font-mono-tech text-emerald-300 font-semibold">
+            <span id="discoveryCountMobile">0/88</span>
+          </div>
+          <button id="guidedTourBtn" class="glass-panel rounded-xl px-2.5 sm:px-3 py-1.5 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/20 border-sky-400/30 transition flex items-center gap-1.5">
+            <span>▶</span><span class="hidden sm:inline">Tour</span>
+          </button>
+          <button id="donateBtn" class="rounded-xl px-2.5 sm:px-3 py-1.5 text-[11px] font-bold text-indigo-100 bg-gradient-to-r from-indigo-600/85 to-sky-600/85 hover:from-indigo-500 hover:to-sky-500 border border-indigo-300/35 shadow-lg shadow-indigo-900/30 transition flex items-center gap-1">
+            <span>✉</span><span class="hidden sm:inline">Contact</span>
+          </button>
+          <button id="creditsBtn" class="glass-panel rounded-xl px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:text-white transition" title="Credits & Controls">
+            ⓘ
+          </button>
+          <button id="zenBtn" class="glass-panel rounded-xl px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:text-white transition" title="Zen / Clean View">
+            ◎
+          </button>
+        </div>
+      </div>
+
+      <!-- Row 2: Swipeable 22-Orb Quick Jump Ribbon -->
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pointer-events-auto pb-1" id="orbPills"></div>
+    </div>
+  </header>
+
+  <!-- Exit Zen Mode Floating Button -->
+  <button id="exitZenBtn" class="hidden fixed top-4 right-4 z-50 glass-panel rounded-full px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800/90 transition">
+    Exit Zen Mode
+  </button>
+
+  <!-- Guided Tour Active Banner -->
+  <div id="tourBanner" class="hidden fixed top-[116px] left-1/2 -translate-x-1/2 z-30 glass-panel rounded-full px-4 py-1.5 flex items-center gap-3 text-xs border-sky-400/40">
+    <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+    <span id="tourBannerText" class="text-sky-100 font-medium">Guided Tour Active</span>
+    <button id="stopTourBtn" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/25 text-rose-200 border border-rose-400/40 hover:bg-rose-500/40">Stop</button>
+  </div>
+
+  <!-- Mobile Floating One-Handed Zoom & Cortex Controls -->
+  <div class="hud-fade hud-hideable md:hidden fixed right-3 bottom-[154px] z-20 flex flex-col gap-2 pointer-events-auto">
+    <button id="mobZoomIn" class="glass-panel w-10 h-10 rounded-full flex items-center justify-center text-lg font-bold text-sky-200 active:scale-95">+</button>
+    <button id="mobZoomOut" class="glass-panel w-10 h-10 rounded-full flex items-center justify-center text-lg font-bold text-sky-200 active:scale-95">−</button>
+    <button id="mobCycleMode" class="glass-panel w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold text-fuchsia-200 active:scale-95" title="Switch Cortex Mode">◈</button>
+    <button id="mobReset" class="glass-panel w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold text-slate-200 active:scale-95" title="Reset View">⌂</button>
+  </div>
+
+  <!-- RESEARCH DOSSIER DRAWER (Right panel on Desktop, Slide-up Sheet on Mobile) -->
+  <aside id="dossierDrawer" class="closed fixed bottom-0 left-0 right-0 md:bottom-auto md:left-auto md:top-[116px] md:right-4 z-40 md:w-[370px] max-h-[72dvh] md:max-h-[calc(100dvh-270px)] glass-panel rounded-t-3xl md:rounded-2xl flex flex-col overflow-hidden border-sky-400/25">
+    <div class="p-4 border-b border-slate-700/60 flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 mb-1">
+          <span id="dossierBadge" class="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/35">ORB</span>
+          <span id="dossierYear" class="text-[10px] font-mono-tech text-slate-400">2026</span>
+        </div>
+        <h2 id="dossierTitle" class="text-base font-extrabold text-white leading-snug">Select an AI Orb</h2>
+        <p id="dossierSubtitle" class="text-xs text-slate-300 mt-0.5">Double-click or zoom inside to explore research crystals.</p>
+      </div>
+      <button id="closeDossierBtn" class="w-8 h-8 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-300 flex items-center justify-center shrink-0">✕</button>
+    </div>
+
+    <div class="p-4 overflow-y-auto space-y-3.5 text-xs leading-relaxed text-slate-200" id="dossierBody">
+      <!-- Dynamic content -->
+    </div>
+
+    <div class="p-3 border-t border-slate-700/60 bg-slate-950/60 flex items-center justify-between gap-2" id="dossierFooter">
+      <button id="dossierZoomInsideBtn" class="flex-1 py-2 px-3 rounded-xl bg-sky-500/25 hover:bg-sky-500/35 border border-sky-400/40 text-sky-100 font-semibold text-xs transition">
+        Zoom Inside Orb
+      </button>
+      <button id="dossierNextBtn" class="py-2 px-3 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-600/50 text-slate-200 font-semibold text-xs transition">
+        Next →
+      </button>
+    </div>
+  </aside>
+
+  <!-- BOTTOM BRAIN-ONLY AI NAVIGATOR CHAT -->
+  <section class="hud-fade hud-hideable fixed bottom-0 left-0 right-0 z-30 pointer-events-none"
+           style="padding: 0 calc(var(--sar) + 10px) calc(var(--sab) + 10px) calc(var(--sal) + 10px);">
+    <div class="max-w-3xl mx-auto flex flex-col gap-1.5">
+      <!-- AI Response Bubble -->
+      <div id="chatReplyBox" class="glass-panel pointer-events-auto rounded-2xl px-3.5 py-2 text-xs text-slate-100 flex items-start gap-2.5 border-sky-400/25">
+        <span class="w-5 h-5 rounded-full bg-gradient-to-br from-sky-400 to-fuchsia-500 flex items-center justify-center text-[10px] font-bold text-white shrink-0 mt-0.5">AI</span>
+        <div class="min-w-0 flex-1">
+          <p id="chatReplyText" class="leading-snug text-slate-100">
+            Welcome to <strong>AI Brain Atlas 3D</strong> (22 AI Orbs · 88 Real Research Breakthroughs). Tap a rare frontier chip below, zoom straight inside any orb, or tell me where to fly the 3D brain!
+          </p>
+        </div>
+      </div>
+
+      <!-- Quick Prompt Chips -->
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pointer-events-auto py-0.5" id="quickChips">
+        <button class="chip-btn shrink-0 glass-panel rounded-full px-3 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/20 border-emerald-400/35" data-prompt="Fly inside Wetware & Living Neuron Computers">🧬 Living Neuron AI</button>
+        <button class="chip-btn shrink-0 glass-panel rounded-full px-3 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/20 border-rose-400/35" data-prompt="Show me Thermodynamic & Photonic AI chips">🔥 Thermodynamic Chips</button>
+        <button class="chip-btn shrink-0 glass-panel rounded-full px-3 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/20 border-amber-400/35" data-prompt="Fly inside Self-Evolving AI and Darwin Godel Machine">🤖 Self-Rewriting AI</button>
+        <button class="chip-btn shrink-0 glass-panel rounded-full px-3 py-1 text-[11px] font-semibold text-purple-200 hover:bg-purple-500/20 border-purple-400/35" data-prompt="Show me Neural Biology and Anthropic Attribution Graphs">🔍 Inside LLM Biology</button>
+        <button class="chip-btn shrink-0 glass-panel rounded-full px-3 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/20 border-sky-400/35" data-prompt="Compare Gemini and ChatGPT">⚡ Gemini vs ChatGPT</button>
+        <button class="chip-btn shrink-0 glass-panel rounded-full px-3 py-1 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/20 border-cyan-400/35" data-prompt="Switch to Synaptic cortex mode">⚡ Synaptic Mode</button>
+        <button class="chip-btn shrink-0 glass-panel rounded-full px-3 py-1 text-[11px] font-semibold text-indigo-200 hover:bg-indigo-500/20 border-indigo-400/35" data-prompt="Fly inside Mamba and Post-Transformer">🌀 Post-Transformer</button>
+        <button class="chip-btn shrink-0 glass-panel rounded-full px-3 py-1 text-[11px] font-semibold text-teal-200 hover:bg-teal-500/20 border-teal-400/35" data-prompt="Surprise me with a rare discovery">🎲 Rare Discovery</button>
+        <button class="chip-btn shrink-0 glass-panel rounded-full px-3 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700/60" data-prompt="X-Ray top view">👁️ X-Ray Top</button>
+        <button class="chip-btn shrink-0 glass-panel rounded-full px-3 py-1 text-[11px] font-semibold text-amber-100 hover:bg-amber-500/20" data-prompt="Who made this atlas?">🏆 Credits</button>
+      </div>
+
+      <!-- Chat Input Form -->
+      <form id="chatForm" class="glass-panel pointer-events-auto rounded-2xl p-1.5 flex items-center gap-2 border-slate-600/40">
+        <input
+          id="chatInput"
+          type="text"
+          autocomplete="off"
+          placeholder="Ask the Brain Navigator: 'fly inside wetware', 'compare claude and gemini', 'xray view'..."
+          class="flex-1 bg-transparent px-3 py-2 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none min-w-0"
+        />
+        <button
+          id="chatSubmitBtn"
+          type="submit"
+          class="px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white text-xs font-bold shadow-lg shadow-sky-500/25 transition shrink-0"
+        >
+          Navigate
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- CREDITS & CONTROLS MODAL -->
+  <div id="creditsModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl max-w-lg w-full p-5 sm:p-6 border-sky-400/30 max-h-[88dvh] overflow-y-auto space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-extrabold text-white">AI Brain Atlas 3D</h2>
+          <p class="text-xs text-sky-300 font-medium">22 Frontier AI Orbs · 88 Real Research Discoveries</p>
+        </div>
+        <button id="closeCreditsBtn" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">✕</button>
+      </div>
+
+      <!-- Creator Credits -->
+      <div class="rounded-2xl bg-gradient-to-br from-sky-500/15 via-indigo-500/10 to-fuchsia-500/15 border border-sky-400/30 p-4 space-y-2">
+        <div class="text-[10px] font-bold uppercase tracking-widest text-sky-300">Credits</div>
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-bold text-white">Kaid</span>
+          <span class="text-xs text-sky-200 bg-sky-500/20 px-2.5 py-0.5 rounded-full border border-sky-400/30">Creator & Creative Director</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-semibold text-slate-200">Gemini</span>
+          <span class="text-xs text-fuchsia-200 bg-fuchsia-500/20 px-2.5 py-0.5 rounded-full border border-fuchsia-400/30">AI Co-Builder & Research Partner</span>
+        </div>
+        <p class="text-[11px] text-slate-400 pt-1">Built with Three.js, custom GLSL cortical shaders, and peer-reviewed 2024–2026 AI research.</p>
+      </div>
+
+      <!-- Controls Guide -->
+      <div class="rounded-2xl bg-slate-900/70 border border-slate-700/60 p-4 space-y-2 text-xs text-slate-300">
+        <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Controls</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div><strong class="text-white">Drag / 1-Finger:</strong> Orbit 360°</div>
+          <div><strong class="text-white">Scroll / Pinch:</strong> Zoom inside orbs</div>
+          <div><strong class="text-white">Click / Tap:</strong> Inspect orb or crystal</div>
+          <div><strong class="text-white">Double-Tap Orb:</strong> Fly straight inside</div>
+        </div>
+      </div>
+
+      <!-- WebGL Quality Toggle -->
+      <div class="rounded-2xl bg-slate-900/70 border border-slate-700/60 p-4 flex items-center justify-between gap-3">
+        <div>
+          <div class="text-xs font-bold text-white">Graphics Quality</div>
+          <div class="text-[11px] text-slate-400">Adjust pixel ratio for smooth 60fps</div>
+        </div>
+        <div class="flex gap-1" id="perfToggleGroup">
+          <button data-perf="auto" class="perf-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-sky-500/25 text-sky-200 border border-sky-400/40">Auto</button>
+          <button data-perf="high" class="perf-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-300">High</button>
+          <button data-perf="eco" class="perf-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-300">Eco</button>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-1">
+        <button id="openDonateFromCredits" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-sky-600 text-white text-xs font-bold">✉ Contact & Licensing</button>
+        <button id="resetProgressBtn" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold">Reset Progress</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTACT & LICENSING MODAL -->
+  <div id="donateModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-5 sm:p-6 border-indigo-400/30 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-extrabold text-white">Contact & Licensing</h2>
+          <p class="text-xs text-sky-300">Created by Kaid · Free & Public Interactive Atlas</p>
+        </div>
+        <button id="closeDonateBtn" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">✕</button>
+      </div>
+
+      <!-- Enterprise / AI Lab Licensing Box -->
+      <div class="rounded-2xl bg-slate-900/80 border border-indigo-400/30 p-4 space-y-3">
+        <div class="text-[10px] font-bold uppercase tracking-widest text-indigo-300">Companies, AI Labs & Inquiries</div>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          Interested in sponsoring an AI orb, licensing this 3D neural atlas engine, collaborating, or discussing acquisition? Reach out directly to Kaid:
+        </p>
+        <div class="flex items-center gap-2">
+          <code id="businessEmailDisplay" class="flex-1 px-3 py-2 rounded-xl bg-slate-950 text-sky-300 text-xs font-mono-tech truncate">kingkair007@outlook.com</code>
+          <button id="copyEmailBtn" class="px-3 py-2 rounded-xl bg-indigo-500/30 hover:bg-indigo-500/45 border border-indigo-400/40 text-xs font-bold text-indigo-100 transition">
+            Copy
+          </button>
+        </div>
+        <a id="mailtoLink" href="mailto:kingkair007@outlook.com"
+           class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-500 to-sky-500 hover:from-indigo-400 hover:to-sky-400 text-white text-xs font-bold flex items-center justify-center gap-2 transition shadow-lg shadow-indigo-500/25">
+          <span>✉ Send Email to Kaid</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN 3D ENGINE & ATLAS SCRIPT -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    /* =========================================================================
+       1. PUBLIC CONFIGURATION
+       ========================================================================= */
+    const DONATE_CONFIG = {
+      businessEmail: 'kingkair007@outlook.com'
+    };
+
+    // Optional: Leave empty for public static hosting (built-in smart router handles everything)
+    const GEMINI_API_KEY = '';
+
+    /* =========================================================================
+       2. 22 AI ORBS & 88 REAL RESEARCH BREAKTHROUGHS (Including 2025-2026 Rare Frontier)
+       ========================================================================= */
+    const AI_ORBS = [
+      // --- CENTRAL FOUNDATION ---
+      {
+        id: 'core', name: 'Transformer Core', short: 'Core', color: '#f8fafc', rare: false,
+        lobe: 'Corpus Callosum & Central Hub', pos: [0, 3, 0], radius: 5.6,
+        summary: 'The shared mathematical engine powering modern foundation models via parallel self-attention.',
+        research: [
+          { title: 'Scaled Dot-Product Attention', year: '2017', metric: 'Attn(Q,K,V) = softmax(QKᵀ/√d_k)V', source: 'Vaswani et al. (NeurIPS)', desc: 'Replaces sequential recurrence with all-to-all token routing, enabling massive GPU parallelism.' },
+          { title: 'Chinchilla Scaling Laws', year: '2022', metric: 'N_opt ∝ C^0.5, D_opt ∝ C^0.5', source: 'DeepMind', desc: 'Proved models were undertrained: tokens and parameters must scale equally for compute-optimal intelligence.' },
+          { title: 'FlashAttention-3', year: '2024', metric: 'IO-Aware SRAM Tiling (75% H100 FLOPs)', source: 'Dao & Shah', desc: 'Overlaps asynchronous Hopper Tensor Core warpgroups with FP8 block quantization to eliminate HBM bottlenecks.' },
+          { title: 'RoPE Rotary Embeddings', year: '2021', metric: 'R_Θ,m x = e^{imΘ} x', source: 'Su et al.', desc: 'Encodes relative token distance via complex-plane rotation, allowing smooth extrapolation to million-token contexts.' }
+        ]
+      },
+
+      // --- FRONTAL & PREFRONTAL FRONTIER MODELS ---
+      {
+        id: 'gemini', name: 'Gemini', short: 'Gemini', color: '#38bdf8', rare: false,
+        lobe: 'Right Prefrontal Cortex', pos: [21, 14, 24], radius: 5.2,
+        summary: 'Google DeepMind’s natively multimodal architecture spanning text, video, audio, code, and million-token contexts.',
+        research: [
+          { title: 'Native Multimodal Interleaving', year: '2024', metric: 'Unified Token Stream (Text+Video+Audio)', source: 'Google DeepMind', desc: 'Trained from scratch on interleaved modalities rather than bolting separate vision encoders onto an LLM.' },
+          { title: 'Ring Attention & 2M+ Context', year: '2024', metric: 'O(N) Distributed KV Ring', source: 'DeepMind / UC Berkeley', desc: 'Streams long-context blocks around a ring of TPUs, letting the model retrieve needles from hours of video.' },
+          { title: 'Sparse MoE Routing', year: '2025', metric: 'Top-k Expert Activation / Token', source: 'Gemini Technical Report', desc: 'Activates only specialized sub-networks per token, delivering frontier intelligence at Flash-class latency.' },
+          { title: 'Deep Think Parallel Search', year: '2025', metric: 'Test-Time Hypothesis Tree', source: 'Google DeepMind', desc: 'Explores multiple reasoning branches concurrently before synthesizing verified proofs and complex code.' }
+        ]
+      },
+      {
+        id: 'claude', name: 'Claude', short: 'Claude', color: '#f59e0b', rare: false,
+        lobe: 'Left Prefrontal Cortex', pos: [-21, 14, 24], radius: 5.2,
+        summary: 'Anthropic’s aligned, coding-dominant reasoning models pioneering Constitutional AI and mechanistic interpretability.',
+        research: [
+          { title: 'Constitutional AI (RLAIF)', year: '2022', metric: 'Self-Critique → Principle-Guided RL', source: 'Anthropic', desc: 'Replaces brittle human preference labels with an explicit constitution of principles for harmless, helpful behavior.' },
+          { title: 'Scaling Monosemanticity', year: '2024', metric: 'Sparse Autoencoder: z = ReLU(W_enc x + b)', source: 'Anthropic Interpretability', desc: 'Decomposed millions of internal features inside Claude, isolating interpretable concepts like Golden Gate Bridge and sycophancy.' },
+          { title: 'Computer Use & Agentic Loops', year: '2024', metric: 'Screen Pixels → Action Coordinates', source: 'Anthropic', desc: 'Trains models to perceive live GUIs, move cursors, run terminal commands, and self-correct multi-step software tasks.' },
+          { title: 'Extended Thinking Budgets', year: '2025', metric: 'Dynamic Scratchpad Token Allocation', source: 'Claude 3.7 / 4 Research', desc: 'Lets developers trade compute for accuracy by scaling internal reasoning depth before generating final answers.' }
+        ]
+      },
+      {
+        id: 'chatgpt', name: 'ChatGPT / OpenAI', short: 'ChatGPT', color: '#10b981', rare: false,
+        lobe: 'Superior Frontal Gyrus', pos: [0, 24, 27], radius: 5.2,
+        summary: 'OpenAI’s omni-modal and test-time reasoning paradigm shifting AI from fast intuition to deliberate RL-trained thought.',
+        research: [
+          { title: 'RLHF & InstructGPT', year: '2022', metric: 'max E[r_φ(x,y) - β D_KL(π || π_ref)]', source: 'OpenAI (NeurIPS)', desc: 'Aligned raw next-token predictors with human intent using reward modeling and PPO.' },
+          { title: 'Test-Time Compute Scaling (o-Series)', year: '2024', metric: 'Accuracy ∝ log(Thinking Tokens)', source: 'OpenAI Reasoning', desc: 'Unlocked a new scaling law: large-scale RL over hidden chains of thought teaches backtracking and error detection.' },
+          { title: 'Native Omni-Speech (GPT-4o)', year: '2024', metric: '~232ms End-to-End Audio Latency', source: 'OpenAI', desc: 'Processes audio waveforms directly in one neural network, preserving tone, emotion, and real-time interruption.' },
+          { title: 'Deliberative Alignment', year: '2025', metric: 'Policy-Cited Reasoning Trace', source: 'OpenAI Safety', desc: 'Teaches reasoning models to explicitly recall and apply safety specifications during complex edge-case prompts.' }
+        ]
+      },
+      {
+        id: 'deepseek', name: 'DeepSeek', short: 'DeepSeek', color: '#06b6d4', rare: false,
+        lobe: 'Right Motor Cortex', pos: [31, 18, 4], radius: 4.8,
+        summary: 'Open-weight efficiency pioneer famous for Multi-Head Latent Attention, pure-RL reasoning, and ultra-low training cost.',
+        research: [
+          { title: 'Multi-Head Latent Attention (MLA)', year: '2024', metric: 'c_KV = W_DKV h_t (93% KV Cut)', source: 'DeepSeek-V2/V3', desc: 'Compresses Key-Value caches into a tiny low-rank latent vector, slashing inference memory dramatically.' },
+          { title: 'GRPO Pure-RL Reasoning (R1-Zero)', year: '2025', metric: 'A_i = (r_i - mean(r)) / std(r)', source: 'DeepSeek-R1', desc: 'Eliminated the critic network via Group Relative Policy Optimization, sparking emergent "aha moments" from pure RL.' },
+          { title: 'Auxiliary-Loss-Free MoE', year: '2025', metric: 'Dynamic Bias Load Balancing', source: 'DeepSeek-V3', desc: 'Balances 256+ routed experts without auxiliary loss penalties that normally degrade language quality.' },
+          { title: 'DSpark & FP8 Mixed Precision', year: '2026', metric: '60–85% Faster V4 Generation', source: 'DeepSeek 2026', desc: 'Fine-grained FP8 quantization and sparse long-context kernels serving 1M+ tokens at ~27% of V3 FLOPs.' }
+        ]
+      },
+      {
+        id: 'llama', name: 'Llama (Meta)', short: 'Llama', color: '#3b82f6', rare: false,
+        lobe: 'Left Motor Cortex', pos: [-31, 18, 4], radius: 4.8,
+        summary: 'Meta’s open-weight foundation family that democratized frontier LLM research, local fine-tuning, and edge deployment.',
+        research: [
+          { title: 'Grouped-Query Attention (GQA)', year: '2023', metric: 'H_Q / H_KV Shared KV Heads', source: 'Meta AI / Google', desc: 'Shares Key-Value projections across query groups to speed up autoregressive decoding with minimal quality loss.' },
+          { title: 'Over-Training for Inference', year: '2024', metric: '15T+ Tokens on 8B–70B Models', source: 'Llama 3 Herd', desc: 'Pushed far past Chinchilla-optimal token counts so smaller, cheaper models stay competitive at deployment.' },
+          { title: 'Llama 4 Scout & Maverick MoE', year: '2025', metric: 'iRoPE Interleaved 10M Context', source: 'Meta AI', desc: 'Combined interleaved RoPE-free layers with Mixture-of-Experts for massive multi-document and native image understanding.' },
+          { title: 'Synthetic Data Distillation', year: '2025', metric: '405B Teacher → Compact Students', source: 'Meta Research', desc: 'Uses giant frontier teachers to verify and curate multi-million-sample reasoning datasets for smaller weights.' }
+        ]
+      },
+      {
+        id: 'grok', name: 'Grok (xAI)', short: 'Grok', color: '#e2e8f0', rare: false,
+        lobe: 'Right Parietal Lobe', pos: [26, 22, -16], radius: 4.6,
+        summary: 'xAI’s real-time knowledge and Colossus-scale supercluster models engineered for rapid RL scaling and live web synthesis.',
+        research: [
+          { title: 'Colossus 200K-GPU Fabric', year: '2025', metric: 'RDMA Spectrum-X Synchronous Training', source: 'xAI Engineering', desc: 'Demonstrated ultra-fast assembly of massive coherent GPU clusters with near-linear distributed scaling.' },
+          { title: 'Real-Time Live Stream Grounding', year: '2024', metric: 'Sub-Minute Event Retrieval', source: 'xAI', desc: 'Integrates live social and web firehose indexing directly into reasoning traces for breaking-news synthesis.' },
+          { title: 'Large-Scale RL on Verifiable Math', year: '2025', metric: 'Grok-3 Think Mode', source: 'xAI Research', desc: 'Scales reinforcement learning over synthetic coding and competition math problems for rapid benchmark leaps.' },
+          { title: 'DeepSearch Agentic Loops', year: '2025', metric: 'Iterative Query → Verify → Synthesize', source: 'xAI', desc: 'Combines autonomous multi-hop web browsing with contradiction checking across conflicting primary sources.' }
+        ]
+      },
+      {
+        id: 'mistral', name: 'Mistral', short: 'Mistral', color: '#fb923c', rare: false,
+        lobe: 'Left Parietal Lobe', pos: [-26, 22, -16], radius: 4.6,
+        summary: 'European frontier lab famous for ultra-dense sparse MoE architectures, sliding-window attention, and edge-ready models.',
+        research: [
+          { title: 'Sliding Window Attention (SWA)', year: '2023', metric: 'Receptive Field = L × W', source: 'Mistral 7B', desc: 'Bounds attention memory with a rolling buffer while propagating information across layers linearly.' },
+          { title: 'Mixtral 8x7B Sparse MoE', year: '2024', metric: '13B Active / 47B Total Params', source: 'Mistral AI', desc: 'Popularized open-weight sparse MoE by matching 70B dense models at a fraction of the inference cost.' },
+          { title: 'Codestral & Fill-in-the-Middle', year: '2024', metric: 'FIM Prefix-Suffix Code Prediction', source: 'Mistral', desc: 'Specialized low-latency code models trained across 80+ languages for instant IDE autocomplete.' },
+          { title: 'Pixtral & Ministral Edge', year: '2025', metric: 'Variable-Aspect Native Vision', source: 'Mistral AI', desc: 'Processes arbitrary image resolutions without distortion alongside sub-8B models built for phones and laptops.' }
+        ]
+      },
+      {
+        id: 'perplexity', name: 'Perplexity', short: 'Perplexity', color: '#2dd4bf', rare: false,
+        lobe: 'Superior Parietal Hub', pos: [0, 29, -12], radius: 4.5,
+        summary: 'The real-time answer engine uniting multi-hop search, live citation grounding, and ultra-fast Sonar inference.',
+        research: [
+          { title: 'Citation-Grounded RAG', year: '2024', metric: 'Claim → Inline Source Verification', source: 'Perplexity', desc: 'Binds every generated claim to live retrieved snippets to suppress hallucinations on current events.' },
+          { title: 'Sonar Speculative Decoding', year: '2025', metric: '1,200+ Tokens/Sec Search Synthesis', source: 'Perplexity / Cerebras', desc: 'Pairs wafer-scale accelerators with retrieval pipelines for near-instant cited answers.' },
+          { title: 'Iterative Deep Research', year: '2025', metric: 'Dozens of Autonomous Sub-Queries', source: 'Perplexity', desc: 'Reads hundreds of sources in parallel, refines search terms mid-flight, and compiles structured dossiers.' },
+          { title: 'Hybrid Semantic-Lexical Index', year: '2025', metric: 'BM25 + Dense Vector Reranking', source: 'Perplexity Engineering', desc: 'Merges exact keyword freshness with neural semantic rerankers for high-precision technical lookup.' }
+        ]
+      },
+      {
+        id: 'qwen', name: 'Qwen (Alibaba)', short: 'Qwen', color: '#818cf8', rare: false,
+        lobe: 'Right Temporal Cortex', pos: [38, 2, 12], radius: 4.6,
+        summary: 'Multilingual, math, and coding open-weight powerhouse spanning 0.5B edge models to frontier QwQ reasoning architectures.',
+        research: [
+          { title: 'Qwen2.5-Coder & Math Specialists', year: '2024', metric: '5.5T Domain-Filtered Tokens', source: 'Alibaba Qwen Team', desc: 'Demonstrated that domain-specialized mid-training lets 32B open models rival giant proprietary systems.' },
+          { title: 'QwQ Reflection Reasoning', year: '2025', metric: 'Self-Questioning RL Trajectories', source: 'Qwen Research', desc: 'Compact 32B open reasoning model that rivals 671B systems via intensive verifiable RL.' },
+          { title: 'Dynamic Resolution ViT (Naive)', year: '2024', metric: 'M-RoPE 3D Video/Image Positions', source: 'Qwen2-VL', desc: 'Processes arbitrary aspect ratios and long videos using Multimodal Rotary Position Embeddings.' },
+          { title: 'Qwen3 Hybrid Thinking Switch', year: '2025', metric: 'Single-Weight Fast/Slow Toggle', source: 'Alibaba Qwen', desc: 'Unifies instant chat and deep chain-of-thought reasoning inside one model via dynamic thinking budgets.' }
+        ]
+      },
+      {
+        id: 'alphafold', name: 'AlphaFold & Science', short: 'AlphaFold', color: '#34d399', rare: false,
+        lobe: 'Left Temporal Cortex', pos: [-38, 2, 12], radius: 4.8,
+        summary: 'Nobel-winning AI for structural biology, drug discovery, materials science, and weather forecasting.',
+        research: [
+          { title: 'AlphaFold 3 Pairformer + Diffusion', year: '2024', metric: 'All-Atom Protein-DNA-Ligand Structure', source: 'Nature (DeepMind)', desc: 'Replaced Evoformer with a diffusion module predicting joint 3D structures of proteins, RNA, DNA, and small-molecule drugs.' },
+          { title: 'GNoME Crystal Discovery', year: '2023', metric: '2.2M New Stable Inorganic Crystals', source: 'Nature', desc: 'Graph neural networks multiplied humanity’s known stable materials nearly 10× for batteries and superconductors.' },
+          { title: 'GenCast Probabilistic Weather', year: '2024', metric: '15-Day Global Ensemble in 8 Mins', source: 'Nature (DeepMind)', desc: 'Spherical diffusion model outperforming the world’s top physics-based weather supercomputers on extreme storms.' },
+          { title: 'AlphaProteo De Novo Binders', year: '2024', metric: '3–300× Stronger Target Binding', source: 'DeepMind Biology', desc: 'Designs brand-new synthetic proteins from scratch to bind cancer and viral targets.' }
+        ]
+      },
+      {
+        id: 'sora', name: 'Sora & Video Diffusion', short: 'Sora / Video', color: '#f472b6', rare: false,
+        lobe: 'Right Occipital Visual Cortex', pos: [20, 6, -34], radius: 4.6,
+        summary: 'Spacetime diffusion transformers simulating 3D physics, lighting, and coherent world dynamics from pixels.',
+        research: [
+          { title: 'Spacetime Latent Patches (DiT)', year: '2024', metric: '3D Video → Unified Visual Tokens', source: 'OpenAI Sora', desc: 'Treats video frames and spatial regions as unified patches inside a Diffusion Transformer.' },
+          { title: 'Veo 2 & Physics Priors', year: '2025', metric: '4K Fluid & Kinematics Consistency', source: 'Google DeepMind', desc: 'Learns realistic gravity, camera lens bokeh, and fluid dynamics directly from large-scale video.' },
+          { title: 'Genie 2 Interactive Worlds', year: '2024', metric: 'Action-Conditioned Playable 3D', source: 'DeepMind', desc: 'Generates endless keyboard-playable 3D environments from a single prompt image for training embodied agents.' },
+          { title: 'Flow Matching Rectified Paths', year: '2024', metric: 'dx/dt = v_θ(x_t, t) Straight Trajectories', source: 'Lipman / Meta', desc: 'Replaces noisy curved diffusion steps with straight transport paths for dramatically faster video sampling.' }
+        ]
+      },
+      {
+        id: 'midjourney', name: 'Midjourney & Flux', short: 'Flux / Art', color: '#c084fc', rare: false,
+        lobe: 'Left Occipital Visual Cortex', pos: [-20, 6, -34], radius: 4.6,
+        summary: 'Aesthetic image synthesis combining Multimodal Diffusion Transformers, human taste modeling, and precision typography.',
+        research: [
+          { title: 'MMDiT Dual-Stream Attention', year: '2024', metric: 'Joint Text-Image Weight Streams', source: 'Black Forest Labs (Flux)', desc: 'Lets text and image tokens attend bidirectionally with separate weights, solving complex spelling and composition.' },
+          { title: 'Guidance Distillation', year: '2024', metric: '4-Step Schnell Photorealism', source: 'Flux / BFL', desc: 'Distills classifier-free guidance into 4 denoising steps for near-instant studio-grade imagery.' },
+          { title: 'Aesthetic Preference Ranking', year: '2024', metric: 'Billions of Human Taste Pairs', source: 'Midjourney', desc: 'Continuously aligns latent composition, lighting, and texture with millions of real-time artistic preference votes.' },
+          { title: 'ControlNet & Spatial Conditioning', year: '2023', metric: 'Zero-Conv Depth/Pose Injection', source: 'Zhang et al. (ICCV)', desc: 'Locks exact human pose, depth maps, and architectural edges onto generative diffusion models.' }
+        ]
+      },
+      {
+        id: 'phi', name: 'Microsoft Phi', short: 'Phi', color: '#60a5fa', rare: false,
+        lobe: 'Right Inferior Temporal', pos: [34, -10, -6], radius: 4.3,
+        summary: 'Small Language Models proving that "textbooks are all you need"—packing 70B-class reasoning into laptop-sized weights.',
+        research: [
+          { title: 'Textbooks Are All You Need', year: '2023', metric: 'Curated Synthetic Curriculum', source: 'Microsoft Research', desc: 'Proved ultra-clean synthetic textbooks beat 100× larger noisy web crawls for compact reasoning models.' },
+          { title: 'Phi-4 14B Math Breakthrough', year: '2025', metric: 'Outperforms 70B+ on AMC/Math', source: 'Microsoft Research', desc: 'Uses multi-agent synthetic data generation and pivotal-token search to punch far above its weight class.' },
+          { title: 'Pivotal Token Search (PTS)', year: '2025', metric: 'Binary Search on Reasoning Forks', source: 'Microsoft Research', desc: 'Pinpoints the exact single token where a reasoning chain succeeds or fails, focusing DPO training right there.' },
+          { title: 'On-Device NPU Quantization', year: '2025', metric: 'INT4 Local Private Inference', source: 'Microsoft Copilot+ PC', desc: 'Runs multimodal reasoning locally at zero cloud cost on consumer laptop NPUs.' }
+        ]
+      },
+      {
+        id: 'cohere', name: 'Cohere', short: 'Cohere', color: '#a3e635', rare: false,
+        lobe: 'Left Inferior Temporal', pos: [-34, -10, -6], radius: 4.3,
+        summary: 'Enterprise retrieval, multilingual embeddings, and ultra-compact Command models engineered for private business workflows.',
+        research: [
+          { title: 'Cross-Encoder Rerank 3.5', year: '2024', metric: 'Joint Query-Doc Semantic Scoring', source: 'Cohere', desc: 'Dramatically boosts RAG precision by deeply cross-attending candidate documents against enterprise queries.' },
+          { title: 'Binary & Int8 Vector Compression', year: '2024', metric: '32× Smaller Vector Databases', source: 'Cohere Embed', desc: 'Compresses high-dimensional embeddings into single bits per dimension while preserving ~95% retrieval accuracy.' },
+          { title: 'Command A Enterprise Efficiency', year: '2025', metric: '111B Running on Just 2 GPUs', source: 'Cohere', desc: 'Architected specifically for private enterprise deployment with sliding-window + global attention layers.' },
+          { title: 'Aya 101-Language Open Science', year: '2024', metric: '101+ Underserved World Languages', source: 'Cohere For AI', desc: 'Global open-science collaboration closing the AI language gap for billions of non-English speakers.' }
+        ]
+      },
+      {
+        id: 'huggingface', name: 'Hugging Face / Open AI', short: 'Hugging Face', color: '#fde047', rare: false,
+        lobe: 'Cerebellar Open Commons', pos: [0, -24, -22], radius: 4.6,
+        summary: 'The open-source nervous system of AI—hosting over a million models, LoRA adapters, datasets, and collaborative evaluations.',
+        research: [
+          { title: 'LoRA & QLoRA Fine-Tuning', year: '2023', metric: 'W = W_0 + BA (4-Bit NF4)', source: 'Hu / Dettmers et al.', desc: 'Injects tiny low-rank adapter matrices into quantized weights so anyone can fine-tune 65B models on one GPU.' },
+          { title: 'DPO Direct Preference Opt.', year: '2023', metric: 'No Separate Reward Model Needed', source: 'Rafailov et al. (NeurIPS)', desc: 'Simplified RLHF into a single stable classification loss, supercharging open-source alignment.' },
+          { title: 'Safetensors Zero-Copy Format', year: '2023', metric: 'Memory-Mapped Safe Weights', source: 'Hugging Face', desc: 'Eliminated arbitrary pickle code execution while speeding up GPU weight loading by orders of magnitude.' },
+          { title: 'SmolLM & Open-R1 Recipes', year: '2025', metric: 'Fully Reproducible Open Pipelines', source: 'Hugging Face', desc: 'Publishes open training datasets, RL recipes, and sub-2B browser-runnable models for total scientific transparency.' }
+        ]
+      },
+
+      // --- HIDDEN FRONTIER ORBS (Lesser-Known High-Value Architectures) ---
+      {
+        id: 'mamba', name: 'Post-Transformer (Mamba & Titans)', short: 'Mamba / Titans', color: '#ec4899', rare: true,
+        lobe: 'Deep Right Limbic Frontier', pos: [20, -4, 10], radius: 4.6,
+        summary: 'Architectures built to replace quadratic Transformer attention with linear-time state spaces, 1.58-bit weights, and live memory.',
+        research: [
+          { title: 'Mamba Selective SSMs', year: '2024', metric: 'h_t = A(x_t)h_{t-1} + B(x_t)x_t (O(N))', source: 'Gu & Dao (ICML)', desc: 'Replaces O(N²) attention with input-selective linear state-space recurrences—5× faster throughput on infinite sequences.' },
+          { title: 'Titans Test-Time Neural Memory', year: '2025', metric: 'Surprise-Driven Weight Updates Live', source: 'Google Research', desc: 'Updates a deep neural memory module *during inference* whenever it encounters surprising tokens—scaling past 2M context.' },
+          { title: 'BitNet b1.58 Ternary LLMs', year: '2024', metric: 'Weights ∈ {-1, 0, +1} (Zero FP16 Mul)', source: 'Microsoft Research', desc: 'Replaces floating-point matrix multiplications with pure additions, cutting AI energy use by up to 71×.' },
+          { title: 'I-JEPA & V-JEPA World Models', year: '2024', metric: 'Predict Abstract Latents, Not Pixels', source: 'Yann LeCun / Meta', desc: 'Abandons generative pixel prediction to learn intuitive physics directly in an abstract representation space.' }
+        ]
+      },
+      {
+        id: 'frontier', name: 'Hidden Frontier (Diffusion & Liquid)', short: 'Liquid / Diff-LLM', color: '#14b8a6', rare: true,
+        lobe: 'Deep Left Limbic Frontier', pos: [-20, -4, 10], radius: 4.6,
+        summary: 'Unconventional breakthroughs in parallel text generation, 19-neuron robotic brains, and sudden generalization phase shifts.',
+        research: [
+          { title: 'Parallel Diffusion LLMs (Mercury)', year: '2025', metric: '1,000+ Tok/s Coarse-to-Fine Text', source: 'Inception / LLaDA', desc: 'Generates entire paragraphs in parallel via denoising instead of one word at a time—5–10× faster than autoregressive LLMs.' },
+          { title: 'Liquid Neural Networks (CfC)', year: '2023', metric: 'dx/dt = -x/τ + f(x,I) (19 Neurons)', source: 'MIT CSAIL / Liquid AI', desc: 'Continuous-time ODE neurons inspired by C. elegans worms that pilot drones and cars with just 19 adaptive neurons.' },
+          { title: 'Grokking Phase Transitions', year: '2024', metric: 'Sudden 0% → 100% Generalization', source: 'Power / Nanda et al.', desc: 'Networks memorize data for thousands of epochs, then abruptly snap into discovering clean mathematical algorithms.' },
+          { title: 'EAGLE-3 Speculative Decoding', year: '2025', metric: '3–6× Lossless Inference Speedup', source: 'Li et al.', desc: 'Drafts future hidden feature states and verifies them in parallel—multiplying LLM speed with mathematically identical output.' }
+        ]
+      },
+
+      // --- 4 BRAND-NEW 2025–2026 "UNSEEN FRONTIER" ORBS ---
+      {
+        id: 'wetware', name: 'Wetware & Living Neuron AI', short: 'Wetware Bio-AI', color: '#4ade80', rare: true,
+        lobe: 'Right Cerebellar Bio-Lobe', pos: [19, -20, -24], radius: 4.9,
+        summary: 'Real living human brain cells grown on silicon microelectrode arrays—programmed via Python to compute at a fraction of GPU power.',
+        research: [
+          { title: 'Cortical Labs CL1 & Cloud', year: '2025–26', metric: 'Living Human Neurons · 6-Month Life', source: 'Cortical Labs (2025–26)', desc: 'Self-contained biological computer keeping living cortical neurons alive on silicon arrays, opened to public Python code via Cortical Cloud in 2026.' },
+          { title: 'FinalSpark Neuroplatform', year: '2025–26', metric: '~1,000,000× Less Energy Than GPUs', source: 'FinalSpark (Switzerland)', desc: '24/7 cloud-accessible human brain organoids wired to electrodes, trained via real-time dopamine-like chemical reward pulses.' },
+          { title: 'Multi-Organoid Braille Fusion', year: '2026', metric: '61% (1 Organoid) → 83% (3 Organoids)', source: 'Liu et al. (Frontiers AI, 2026)', desc: 'Combined three living cortical organoids in a closed-loop sensory array to classify Braille letters with ensemble biological accuracy.' },
+          { title: 'Real-Time Wetware vs Deep RL', year: '2025', metric: 'Beats Deep RL on Sample-Limited Play', source: 'Khajehnejad et al. (2025)', desc: 'Proved living neuron cultures adapt faster than deep reinforcement learning algorithms when limited to real-time sensory samples.' }
+        ]
+      },
+      {
+        id: 'thermo', name: 'Thermodynamic & Photonic AI', short: 'Thermo / Light', color: '#fb7185', rare: true,
+        lobe: 'Left Cerebellar Physics-Lobe', pos: [-19, -20, -24], radius: 4.9,
+        summary: 'Post-GPU hardware replacing digital transistors with natural thermal noise and gigahertz laser-light neural networks.',
+        research: [
+          { title: 'Extropic TSU & XTR-0 Chips', year: '2025–26', metric: 'Probabilistic Thermal Noise Sampling', source: 'Extropic AI (XTR-0)', desc: 'Thermodynamic Sampling Units harness natural physical thermal fluctuations in circuits to run generative AI at radically lower energy than GPUs.' },
+          { title: 'Sub-Picojoule Photonic Chips', year: '2026', metric: '<1 pJ / MAC · Terahertz Bandwidth', source: 'Silicon Photonics 2026', desc: 'Integrated silicon-photonic neural networks compute matrix multiplications with beams of light at sub-nanosecond latency.' },
+          { title: 'GHz VCSEL Spiking Laser Neurons', year: '2026', metric: '1 Laser = Full GHz Spiking Network', source: 'Photonic Neuromorphics 2026', desc: 'A single vertical-cavity surface-emitting laser with optical feedback executes an entire spiking neural network at gigahertz speeds.' },
+          { title: 'ROSS-NN Optical Spectrum AI', year: '2026', metric: '>100 Gbaud · 4× Better Than Digital', source: 'Ghent Univ. / imec (2026)', desc: 'Recurrent optical spectrum-slicing neural network processing fiber-optic signals directly in light over 60+ km.' }
+        ]
+      },
+      {
+        id: 'evolving', name: 'Self-Evolving & Latent Thought', short: 'Self-Evolving', color: '#facc15', rare: true,
+        lobe: 'Anterior Frontal Apex', pos: [12, 8, 36], radius: 4.9,
+        summary: 'AI systems that rewrite their own source code, think silently in continuous "neuralese" vectors, and invent faster math algorithms.',
+        research: [
+          { title: 'Darwin Gödel Machine (DGM)', year: '2025–26', metric: 'Self-Rewriting Code Archive', source: 'Sakana AI (arXiv:2505.22954)', desc: 'Open-ended self-improving AI agent that autonomously edits its own codebase, keeps an evolutionary archive, and empirically proves gains on SWE-bench.' },
+          { title: 'Continuous Thought Machines', year: '2025', metric: 'Neuron Synchronization Over Time', source: 'Sakana AI (CTM, 2025)', desc: 'Brain-inspired neural network where the timing & synchronization of internal neuron firing encodes reasoning—allowing unlimited adaptive thought steps.' },
+          { title: 'COCONUT Latent "Neuralese"', year: '2025', metric: 'Continuous Hidden-Vector BFS', source: 'Meta / COLM 2025', desc: 'Feeds the last hidden state directly back as the next input so models reason silently in continuous vector space without English word bottlenecks.' },
+          { title: 'DeepMind AlphaEvolve', year: '2025', metric: '+32.5% FlashAttn · 593 11D Spheres', source: 'Google DeepMind (2025)', desc: 'Gemini-powered evolutionary coder that redesigned TPU Verilog, recovered 0.7% of Google’s global compute, and broke a 300-year 11D math record.' }
+        ]
+      },
+      {
+        id: 'neurobio', name: 'Neural Biology & Token-Free', short: 'LLM Biology', color: '#a855f7', rare: true,
+        lobe: 'Left Anterior Apex', pos: [-12, 8, 36], radius: 4.9,
+        summary: 'Opening the AI black box with live circuit tracing, killing tokenizers with raw byte patches, and collapsing AI energy 100×.',
+        research: [
+          { title: 'Anthropic Attribution Graphs', year: '2025', metric: 'Cross-Layer Transcoder Circuits', source: 'Anthropic (Biology of an LLM)', desc: 'Mapped live internal thought circuits proving Claude pre-plans poetry rhymes before writing a line and runs silent multi-hop reasoning.' },
+          { title: 'Byte Latent Transformer (BLT)', year: '2025', metric: 'Zero Tokenizer · -50% Inference FLOPs', source: 'Meta AI (ACL 2025)', desc: 'Reads raw bytes and groups them into entropy-driven dynamic patches—matching Llama 3 while solving spelling and multilingual bugs.' },
+          { title: 'TurboQuant 6× KV Compression', year: '2026', metric: '~6× Smaller KV Cache · Zero Loss', source: 'ICLR 2026 (arXiv:2504.19874)', desc: 'Drop-in quantization compressing LLM KV-cache memory ~6× with no quality drop, unlocking huge contexts on consumer GPUs.' },
+          { title: 'Neuro-Symbolic 100× Energy Cut', year: '2026', metric: '1% Energy · 34% → 95% Robot Success', source: 'Tufts Univ. (ICRA 2026)', desc: 'Pairing neural networks with abstract symbolic rules cut robot training from 36+ hours to 34 minutes while tripling task success.' }
+        ]
+      }
+    ];
+
+    const TOTAL_DISCOVERIES = AI_ORBS.reduce((sum, o) => sum + o.research.length, 0); // 88
+
+    /* =========================================================================
+       3. PERSISTENT STATE & DOM REFERENCES
+       ========================================================================= */
+    const STORAGE_KEY = 'ai_brain_atlas_discoveries_v3';
+    let discoveredSet = new Set();
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      if (Array.isArray(saved)) discoveredSet = new Set(saved);
+    } catch (_) {}
+
+    const canvasContainer = document.getElementById('canvasContainer');
+    const labelsLayer = document.getElementById('labelsLayer');
+    const orbPillsEl = document.getElementById('orbPills');
+    const depthLabelEl = document.getElementById('depthLabel');
+    const depthDotEl = document.getElementById('depthDot');
+    const discoveryCountDesktop = document.getElementById('discoveryCountDesktop');
+    const discoveryCountMobile = document.getElementById('discoveryCountMobile');
+    const dossierDrawer = document.getElementById('dossierDrawer');
+    const dossierBadge = document.getElementById('dossierBadge');
+    const dossierYear = document.getElementById('dossierYear');
+    const dossierTitle = document.getElementById('dossierTitle');
+    const dossierSubtitle = document.getElementById('dossierSubtitle');
+    const dossierBody = document.getElementById('dossierBody');
+    const dossierZoomInsideBtn = document.getElementById('dossierZoomInsideBtn');
+    const dossierNextBtn = document.getElementById('dossierNextBtn');
+    const closeDossierBtn = document.getElementById('closeDossierBtn');
+    const guidedTourBtn = document.getElementById('guidedTourBtn');
+    const tourBanner = document.getElementById('tourBanner');
+    const tourBannerText = document.getElementById('tourBannerText');
+    const stopTourBtn = document.getElementById('stopTourBtn');
+    const chatForm = document.getElementById('chatForm');
+    const chatInput = document.getElementById('chatInput');
+    const chatReplyText = document.getElementById('chatReplyText');
+    const creditsModal = document.getElementById('creditsModal');
+    const donateModal = document.getElementById('donateModal');
+    const toastBox = document.getElementById('toastBox');
+    const toastText = document.getElementById('toastText');
+
+    // Hydrate contact email
+    document.getElementById('businessEmailDisplay').textContent = DONATE_CONFIG.businessEmail;
+    document.getElementById('mailtoLink').href = `mailto:${DONATE_CONFIG.businessEmail}`;
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastText.textContent = msg;
+      toastBox.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastBox.classList.remove('show'), 2600);
+    }
+
+    function updateDiscoveryUI() {
+      const n = discoveredSet.size;
+      discoveryCountDesktop.textContent = `${n} / ${TOTAL_DISCOVERIES}`;
+      discoveryCountMobile.textContent = `${n}/${TOTAL_DISCOVERIES}`;
+    }
+    updateDiscoveryUI();
+
+    function markDiscovered(orbId, idx) {
+      const key = `${orbId}:${idx}`;
+      if (!discoveredSet.has(key)) {
+        discoveredSet.add(key);
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify([...discoveredSet])); } catch (_) {}
+        updateDiscoveryUI();
+        showToast(`Discovered (${discoveredSet.size}/${TOTAL_DISCOVERIES}): ${AI_ORBS.find(o => o.id === orbId).research[idx].title}`);
+      }
+    }
+
+    /* =========================================================================
+       4. THREE.JS SCENE, CAMERA, RENDERER & ADAPTIVE MOBILE PERFORMANCE
+       ========================================================================= */
+    const isMobile = window.innerWidth < 768 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+    let perfMode = 'auto';
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x02040a, 0.0022);
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.5, 900);
+    camera.position.set(0, 26, 132);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false });
+    renderer.setClearColor(0x02040a, 1);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    canvasContainer.appendChild(renderer.domElement);
+
+    function applyPixelRatio() {
+      const dpr = window.devicePixelRatio || 1;
+      if (perfMode === 'high') renderer.setPixelRatio(Math.min(dpr, 2));
+      else if (perfMode === 'eco') renderer.setPixelRatio(1);
+      else renderer.setPixelRatio(Math.min(dpr, isMobile ? 1.45 : 2));
+    }
+    applyPixelRatio();
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.rotateSpeed = isMobile ? 0.72 : 0.65;
+    controls.zoomSpeed = isMobile ? 0.95 : 1.05;
+    controls.panSpeed = 0.7;
+    controls.minDistance = 2.6;
+    controls.maxDistance = 250;
+    controls.target.set(0, 2, 0);
+
+    // Lighting
+    scene.add(new THREE.AmbientLight(0x94a3b8, 0.65));
+    const keyLight = new THREE.DirectionalLight(0x38bdf8, 1.35);
+    keyLight.position.set(70, 90, 80);
+    scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0xc084fc, 1.0);
+    rimLight.position.set(-80, -30, -70);
+    scene.add(rimLight);
+    const coreLight = new THREE.PointLight(0x38bdf8, 2.2, 160);
+    coreLight.position.set(0, 6, 0);
+    scene.add(coreLight);
+
+    /* =========================================================================
+       5. SCULPTED ANATOMICAL 3D BRAIN (~120 × 90 × 105) + 4 CORTEX MODES
+       ========================================================================= */
+    const brainGroup = new THREE.Group();
+    scene.add(brainGroup);
+
+    // Procedural 3D ridged gyri/sulci noise
+    function gyriHeight(x, y, z) {
+      const f1 = Math.sin(x * 0.22 + Math.cos(z * 0.19)) * Math.cos(y * 0.24 + Math.sin(x * 0.15));
+      const f2 = Math.sin(z * 0.38 - y * 0.31) * Math.cos(x * 0.33 + z * 0.25);
+      const f3 = Math.sin((x + y + z) * 0.52);
+      return (1.0 - Math.abs(f1)) * 2.1 + (1.0 - Math.abs(f2)) * 1.15 + f3 * 0.38;
+    }
+
+    function createHemisphereGeometry(side) {
+      const segs = isMobile ? 54 : 84;
+      const geo = new THREE.SphereGeometry(1, segs, segs);
+      const pos = geo.attributes.position;
+      const v = new THREE.Vector3();
+      const foldArr = new Float32Array(pos.count);
+
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        let x = v.x, y = v.y, z = v.z;
+
+        // Flatten medial wall (longitudinal fissure)
+        const isMedial = (side > 0 && x < 0) || (side < 0 && x > 0);
+        if (isMedial) x *= 0.24;
+
+        // Anatomical brain proportions (monumental ~120 wide x 90 tall x 105 deep)
+        let bx = x * 31.5 + side * 22.5;
+        let by = y * 36.0 + 9.0;
+        let bz = z * 51.0;
+
+        // Frontal lobe taper & prefrontal fullness
+        if (bz > 12) {
+          const t = (bz - 12) / 40;
+          bx *= (1.0 - t * 0.22);
+          by *= (1.0 - t * 0.14);
+        }
+        // Occipital pole back taper
+        if (bz < -14) {
+          const t = (-bz - 14) / 38;
+          bx *= (1.0 - t * 0.24);
+          by += t * 5.0;
+        }
+        // Temporal lobe bulge on lower sides
+        const tempMask = Math.exp(-Math.pow((by + 4) / 14, 2)) * Math.exp(-Math.pow((bz - 4) / 22, 2));
+        bx += side * tempMask * 7.5;
+        by -= tempMask * 4.2;
+
+        // Sylvian fissure indentation
+        const sylvian = Math.exp(-Math.pow((by - 2 + bz * 0.18) / 4.2, 2)) * Math.max(0, 1 - Math.abs(bz - 8) / 26);
+        if (!isMedial) {
+          bx -= side * sylvian * 3.2;
+        }
+
+        // Inferior concavity for cerebellum
+        if (by < -6 && bz < -8) {
+          by += ((-bz - 8) / 42) * 14.0;
+        }
+
+        // Gyri/sulci cortical ridges
+        const fold = gyriHeight(bx, by, bz);
+        const foldStrength = isMedial ? 0.35 : 1.0;
+        const nLen = Math.hypot(bx, by, bz) || 1;
+        bx += (bx / nLen) * fold * foldStrength;
+        by += (by / nLen) * fold * foldStrength;
+        bz += (bz / nLen) * fold * foldStrength;
+
+        pos.setXYZ(i, bx, by, bz);
+        foldArr[i] = fold;
+      }
+
+      geo.setAttribute('aFold', new THREE.BufferAttribute(foldArr, 1));
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    // Custom GLSL Cortical Shader supporting 4 Cortex Modes
+    const cortexUniforms = {
+      uTime: { value: 0 },
+      uMode: { value: 0 }, // 0=Hologram, 1=Synaptic, 2=X-Ray, 3=Sculpted
+      uZoomFade: { value: 1.0 },
+      uPulseOrigin: { value: new THREE.Vector3(0, 0, 0) },
+      uPulseTime: { value: -99.0 }
+    };
+
+    const cortexMaterial = new THREE.ShaderMaterial({
+      uniforms: cortexUniforms,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        attribute float aFold;
+        varying vec3 vNormalW;
+        varying vec3 vPosW;
+        varying float vFold;
+        void main() {
+          vFold = aFold;
+          vec4 worldPos = modelMatrix * vec4(position, 1.0);
+          vPosW = worldPos.xyz;
+          vNormalW = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * worldPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform float uMode;
+        uniform float uZoomFade;
+        uniform vec3 uPulseOrigin;
+        uniform float uPulseTime;
+        varying vec3 vNormalW;
+        varying vec3 vPosW;
+        varying float vFold;
+
+        void main() {
+          vec3 viewDir = normalize(cameraPosition - vPosW);
+          float ndotv = abs(dot(normalize(vNormalW), viewDir));
+          float fresnel = pow(1.0 - ndotv, 2.35);
+
+          // Sulci glowing veins (deep folds)
+          float sulcus = smoothstep(1.9, 0.75, vFold);
+          float scan = 0.5 + 0.5 * sin(vPosW.y * 0.65 - uTime * 2.2);
+
+          // Traveling synaptic wave from active pulse
+          float distPulse = length(vPosW - uPulseOrigin);
+          float wavePos = (uTime - uPulseTime) * 58.0;
+          float wave = exp(-pow((distPulse - wavePos) / 7.5, 2.0)) * smoothstep(2.6, 0.0, uTime - uPulseTime);
+
+          vec3 col = vec3(0.08, 0.45, 0.92);
+          float alpha = 0.0;
+
+          if (uMode < 0.5) {
+            // HOLOGRAM
+            vec3 baseCol = mix(vec3(0.06, 0.25, 0.65), vec3(0.22, 0.76, 1.0), fresnel);
+            vec3 veinCol = vec3(0.55, 0.35, 1.0) * sulcus * (0.45 + 0.35 * scan);
+            col = baseCol + veinCol + vec3(0.3, 0.95, 1.0) * wave * 1.4;
+            alpha = (0.08 + fresnel * 0.38 + sulcus * 0.14 + wave * 0.45) * uZoomFade;
+          } else if (uMode < 1.5) {
+            // SYNAPTIC NEON
+            float neonPulse = 0.5 + 0.5 * sin(vPosW.z * 0.25 - uTime * 4.0 + vFold * 2.0);
+            vec3 vein = mix(vec3(0.05, 0.9, 0.95), vec3(0.95, 0.25, 0.85), neonPulse) * sulcus * 1.35;
+            col = vec3(0.04, 0.12, 0.35) * fresnel + vein + vec3(1.0, 0.9, 0.3) * wave * 1.8;
+            alpha = (0.05 + fresnel * 0.28 + sulcus * 0.48 * (0.6 + 0.4 * neonPulse) + wave * 0.6) * uZoomFade;
+          } else if (uMode < 2.5) {
+            // X-RAY
+            col = vec3(0.55, 0.88, 1.0) * (fresnel * 1.2 + sulcus * 0.25) + vec3(0.4, 1.0, 0.9) * wave;
+            alpha = (0.025 + fresnel * 0.26 + wave * 0.35) * uZoomFade;
+          } else {
+            // SCULPTED ANATOMICAL
+            vec3 lightDir = normalize(vec3(0.6, 0.8, 0.5));
+            float diff = max(dot(normalize(vNormalW), lightDir), 0.0);
+            vec3 tissue = mix(vec3(0.28, 0.22, 0.45), vec3(0.55, 0.72, 0.95), diff * 0.75 + fresnel * 0.4);
+            col = tissue + vec3(0.25, 0.8, 1.0) * sulcus * 0.32 + vec3(0.5, 1.0, 0.85) * wave;
+            alpha = (0.24 + fresnel * 0.38 + diff * 0.18 + wave * 0.4) * uZoomFade;
+          }
+
+          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.92));
+        }
+      `
+    });
+
+    const leftHemi = new THREE.Mesh(createHemisphereGeometry(-1), cortexMaterial);
+    const rightHemi = new THREE.Mesh(createHemisphereGeometry(1), cortexMaterial);
+    brainGroup.add(leftHemi, rightHemi);
+
+    // Dual-Lobed Ridged Cerebellum
+    function createCerebellumLobe(side) {
+      const geo = new THREE.SphereGeometry(14.5, isMobile ? 28 : 42, isMobile ? 24 : 36);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        let x = pos.getX(i) * 1.18;
+        let y = pos.getY(i) * 0.78;
+        let z = pos.getZ(i) * 0.86;
+        const folia = Math.sin(y * 1.85) * 0.65;
+        pos.setXYZ(i, x + side * 13.5 + folia * 0.4, y - 21.5, z - 24.5 + folia * 0.5);
+      }
+      geo.computeVertexNormals();
+      const mat = new THREE.MeshPhongMaterial({
+        color: 0x6d28d9,
+        emissive: 0x2e1065,
+        wireframe: false,
+        transparent: true,
+        opacity: 0.22,
+        shininess: 60
+      });
+      return new THREE.Mesh(geo, mat);
+    }
+    brainGroup.add(createCerebellumLobe(-1), createCerebellumLobe(1));
+
+    // Brainstem (Midbrain, Pons, Medulla) + Internal Limbic Core
+    const stemCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, -4, -3),
+      new THREE.Vector3(0, -17, -7),
+      new THREE.Vector3(0, -34, -10),
+      new THREE.Vector3(0, -49, -11)
+    ]);
+    const stemGeo = new THREE.TubeGeometry(stemCurve, 28, 5.4, 16, false);
+    const stemMat = new THREE.MeshPhongMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0c4a6e,
+      transparent: true,
+      opacity: 0.2,
+      wireframe: false
+    });
+    brainGroup.add(new THREE.Mesh(stemGeo, stemMat));
+
+    // Corpus Callosum glowing arch
+    const callosumCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-12, 6, 12),
+      new THREE.Vector3(0, 12, 4),
+      new THREE.Vector3(12, 6, 12)
+    ]);
+    brainGroup.add(new THREE.Mesh(
+      new THREE.TubeGeometry(callosumCurve, 24, 1.8, 10, false),
+      new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.22 })
+    ));
+
+    // Deep Space Starfield & Internal Micro-Neurons
+    function createPointCloud(count, spreadX, spreadY, spreadZ, size, colorHex, opacity, insideBrain) {
+      const positions = new Float32Array(count * 3);
+      const colors = new Float32Array(count * 3);
+      const c1 = new THREE.Color(colorHex);
+      const c2 = new THREE.Color(0xc084fc);
+      const tmp = new THREE.Color();
+
+      for (let i = 0; i < count; i++) {
+        let x, y, z;
+        if (insideBrain) {
+          const u = Math.random() * Math.PI * 2;
+          const v = Math.acos(2 * Math.random() - 1);
+          const r = Math.cbrt(Math.random());
+          x = Math.sin(v) * Math.cos(u) * spreadX * r;
+          y = Math.cos(v) * spreadY * r + 4;
+          z = Math.sin(v) * Math.sin(u) * spreadZ * r;
+        } else {
+          const r = 220 + Math.random() * 260;
+          const u = Math.random() * Math.PI * 2;
+          const v = Math.acos(2 * Math.random() - 1);
+          x = r * Math.sin(v) * Math.cos(u);
+          y = r * Math.cos(v);
+          z = r * Math.sin(v) * Math.sin(u);
+        }
+        positions[i * 3] = x;
+        positions[i * 3 + 1] = y;
+        positions[i * 3 + 2] = z;
+
+        tmp.copy(c1).lerp(c2, Math.random() * 0.55);
+        colors[i * 3] = tmp.r;
+        colors[i * 3 + 1] = tmp.g;
+        colors[i * 3 + 2] = tmp.b;
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const mat = new THREE.PointsMaterial({
+        size,
+        vertexColors: true,
+        transparent: true,
+        opacity,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      return new THREE.Points(geo, mat);
+    }
+
+    const microNeurons = createPointCloud(isMobile ? 2200 : 5200, 48, 34, 46, 0.52, 0x38bdf8, 0.62, true);
+    brainGroup.add(microNeurons);
+    scene.add(createPointCloud(isMobile ? 700 : 1600, 1, 1, 1, 0.85, 0x94a3b8, 0.45, false));
+
+    /* =========================================================================
+       6. 22 TRANSLUCENT AI ORBS & 88 ORBITING RESEARCH CRYSTALS
+       ========================================================================= */
+    const orbObjects = []; // { data, group, shellMat, ring1, ring2, crystals: [], labelEl }
+    const clickableMeshes = [];
+
+    function createOrbShellMaterial(hexColor) {
+      const col = new THREE.Color(hexColor);
+      return new THREE.ShaderMaterial({
+        uniforms: {
+          uColor: { value: col },
+          uTime: { value: 0 },
+          uOpacity: { value: 0.72 }
+        },
+        transparent: true,
+        depthWrite: false,
+        side: THREE.FrontSide,
+        blending: THREE.AdditiveBlending,
+        vertexShader: `
+          varying vec3 vNormalW;
+          varying vec3 vPosW;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vPosW = wp.xyz;
+            vNormalW = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uColor;
+          uniform float uTime;
+          uniform float uOpacity;
+          varying vec3 vNormalW;
+          varying vec3 vPosW;
+          void main() {
+            vec3 viewDir = normalize(cameraPosition - vPosW);
+            float fresnel = pow(1.0 - max(dot(normalize(vNormalW), viewDir), 0.0), 2.1);
+            float shimmer = 0.88 + 0.12 * sin(uTime * 3.0 + vPosW.y * 1.4);
+            vec3 col = mix(uColor * 0.55, vec3(1.0), fresnel * 0.55) * shimmer;
+            gl_FragColor = vec4(col, (0.14 + fresnel * 0.76) * uOpacity);
+          }
+        `
+      });
+    }
+
+    const crystalGeo = new THREE.OctahedronGeometry(0.68, 0);
+
+    AI_ORBS.forEach((orb) => {
+      const group = new THREE.Group();
+      group.position.set(orb.pos[0], orb.pos[1], orb.pos[2]);
+      brainGroup.add(group);
+
+      const orbColor = new THREE.Color(orb.color);
+
+      // Fresnel translucent outer glass shell (fades when zooming inside!)
+      const shellMat = createOrbShellMaterial(orb.color);
+      const shellMesh = new THREE.Mesh(new THREE.SphereGeometry(orb.radius, 28, 28), shellMat);
+      shellMesh.userData = { type: 'orb', orbId: orb.id };
+      group.add(shellMesh);
+      clickableMeshes.push(shellMesh);
+
+      // Pulsing inner plasma nucleus
+      const coreMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(orb.radius * 0.22, 16, 16),
+        new THREE.MeshBasicMaterial({ color: orbColor, transparent: true, opacity: 0.92 })
+      );
+      group.add(coreMesh);
+
+      // Dual tilted orbital rings
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: orbColor,
+        transparent: true,
+        opacity: orb.rare ? 0.52 : 0.34,
+        side: THREE.DoubleSide
+      });
+      const ring1 = new THREE.Mesh(new THREE.RingGeometry(orb.radius * 1.12, orb.radius * 1.18, 48), ringMat);
+      ring1.rotation.x = Math.PI * 0.42;
+      ring1.rotation.y = Math.random() * Math.PI;
+      group.add(ring1);
+
+      const ring2 = new THREE.Mesh(new THREE.RingGeometry(orb.radius * 1.24, orb.radius * 1.28, 48), ringMat);
+      ring2.rotation.x = -Math.PI * 0.35;
+      ring2.rotation.z = Math.random() * Math.PI;
+      group.add(ring2);
+
+      // 4 Orbiting Research Crystal Nodes INSIDE the orb
+      const crystals = [];
+      orb.research.forEach((res, idx) => {
+        const angle = (idx / orb.research.length) * Math.PI * 2;
+        const elev = (idx % 2 === 0 ? 1 : -1) * (orb.radius * 0.28);
+        const orbitR = orb.radius * 0.58;
+
+        const cMat = new THREE.MeshStandardMaterial({
+          color: orbColor,
+          emissive: orbColor,
+          emissiveIntensity: 0.75,
+          roughness: 0.2,
+          metalness: 0.5
+        });
+        const cMesh = new THREE.Mesh(crystalGeo, cMat);
+        cMesh.position.set(Math.cos(angle) * orbitR, elev, Math.sin(angle) * orbitR);
+        cMesh.userData = { type: 'crystal', orbId: orb.id, researchIdx: idx };
+        group.add(cMesh);
+        clickableMeshes.push(cMesh);
+
+        // Crystal HTML Label (visible when zoomed near/inside orb)
+        const cLabel = document.createElement('div');
+        cLabel.className = 'atlas-label crystal-label';
+        cLabel.innerHTML = `<span style="color:${orb.color}">◆</span> ${res.title}`;
+        cLabel.style.opacity = '0';
+        cLabel.style.display = 'none';
+        cLabel.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectCrystal(orb.id, idx, true);
+        });
+        labelsLayer.appendChild(cLabel);
+
+        crystals.push({ mesh: cMesh, angle, elev, orbitR, labelEl: cLabel, idx });
+      });
+
+      // Orb HTML Label
+      const labelEl = document.createElement('div');
+      labelEl.className = 'atlas-label orb-label';
+      labelEl.style.borderColor = `${orb.color}88`;
+      labelEl.innerHTML = `<span style="color:${orb.color};margin-right:4px;">●</span>${orb.short}${orb.rare ? '<span class="rare-badge">RARE</span>' : ''}`;
+      labelEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        flyToOrb(orb.id, true);
+      });
+      labelsLayer.appendChild(labelEl);
+
+      // Top quick-jump ribbon pill
+      const pill = document.createElement('button');
+      pill.className = 'shrink-0 glass-panel rounded-full px-2.5 py-1 text-[10.5px] font-semibold text-slate-200 hover:text-white transition flex items-center gap-1.5';
+      pill.dataset.orbId = orb.id;
+      pill.innerHTML = `<span class="w-2 h-2 rounded-full shrink-0" style="background:${orb.color};box-shadow:0 0 8px ${orb.color}"></span><span>${orb.short}</span>${orb.rare ? '<span class="rare-badge">NEW</span>' : ''}`;
+      pill.addEventListener('click', () => flyToOrb(orb.id, true));
+      orbPillsEl.appendChild(pill);
+
+      orbObjects.push({ data: orb, group, shellMat, coreMesh, ring1, ring2, crystals, labelEl, pill });
+    });
+
+    /* =========================================================================
+       7. CURVED WHITE-MATTER SYNAPTIC HIGHWAYS & TRAVELING PULSES
+       ========================================================================= */
+    const pulseParticles = [];
+    const pulseGeo = new THREE.SphereGeometry(0.42, 8, 8);
+
+    const coreVec = new THREE.Vector3(0, 3, 0);
+    orbObjects.forEach((obj, i) => {
+      if (obj.data.id === 'core') return;
+      const targetVec = obj.group.position.clone();
+      const mid = coreVec.clone().lerp(targetVec, 0.5);
+      mid.y += 6 + (i % 3) * 3;
+      const curve = new THREE.CatmullRomCurve3([coreVec, mid, targetVec]);
+      const pts = curve.getPoints(28);
+      const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+      const lineMat = new THREE.LineBasicMaterial({
+        color: new THREE.Color(obj.data.color),
+        transparent: true,
+        opacity: 0.22
+      });
+      brainGroup.add(new THREE.Line(lineGeo, lineMat));
+
+      // Traveling synaptic pulse on each pathway
+      const pMesh = new THREE.Mesh(
+        pulseGeo,
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(obj.data.color) })
+      );
+      brainGroup.add(pMesh);
+      pulseParticles.push({
+        mesh: pMesh,
+        curve,
+        t: Math.random(),
+        speed: 0.14 + Math.random() * 0.14
+      });
+    });
+
+    // Cross-lobe connections between neighboring orbs
+    const crossPairs = [
+      ['gemini', 'claude'], ['gemini', 'chatgpt'], ['claude', 'chatgpt'],
+      ['wetware', 'thermo'], ['evolving', 'neurobio'], ['mamba', 'frontier'],
+      ['deepseek', 'qwen'], ['sora', 'midjourney'], ['alphafold', 'wetware'],
+      ['evolving', 'gemini'], ['neurobio', 'claude']
+    ];
+    crossPairs.forEach(([aId, bId]) => {
+      const a = orbObjects.find(o => o.data.id === aId);
+      const b = orbObjects.find(o => o.data.id === bId);
+      if (!a || !b) return;
+      const mid = a.group.position.clone().lerp(b.group.position, 0.5);
+      mid.y += 7;
+      const curve = new THREE.CatmullRomCurve3([a.group.position.clone(), mid, b.group.position.clone()]);
+      brainGroup.add(new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(curve.getPoints(24)),
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.14 })
+      ));
+    });
+
+    // 3D AI Comparison Beam (appears when comparing two AIs)
+    let compareBeamGroup = new THREE.Group();
+    brainGroup.add(compareBeamGroup);
+
+    function showComparisonBeam(idA, idB) {
+      while (compareBeamGroup.children.length) compareBeamGroup.remove(compareBeamGroup.children[0]);
+      const a = orbObjects.find(o => o.data.id === idA);
+      const b = orbObjects.find(o => o.data.id === idB);
+      if (!a || !b) return;
+      const mid = a.group.position.clone().lerp(b.group.position, 0.5);
+      mid.y += 12;
+      const curve = new THREE.CatmullRomCurve3([a.group.position.clone(), mid, b.group.position.clone()]);
+      const tube = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 40, 0.55, 10, false),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.85 })
+      );
+      compareBeamGroup.add(tube);
+
+      // Frame both orbs
+      const center = a.group.position.clone().lerp(b.group.position, 0.5);
+      const dist = a.group.position.distanceTo(b.group.position);
+      const camDest = center.clone().add(new THREE.Vector3(0, 14, Math.max(48, dist * 1.35)));
+      animateCameraTo(camDest, center, 1100);
+      triggerCorticalWave(center);
+    }
+
+    function clearComparisonBeam() {
+      while (compareBeamGroup.children.length) compareBeamGroup.remove(compareBeamGroup.children[0]);
+    }
+
+    /* =========================================================================
+       8. CAMERA FLIGHT, CORTEX MODES, SELECTION & DOSSIER
+       ========================================================================= */
+    let camTween = null;
+    let activeOrbId = null;
+    let activeResearchIdx = -1;
+    let autoSpin = false;
+
+    function animateCameraTo(destPos, destTarget, duration = 1000) {
+      camTween = {
+        startPos: camera.position.clone(),
+        endPos: destPos.clone(),
+        startTarget: controls.target.clone(),
+        endTarget: destTarget.clone(),
+        startTime: performance.now(),
+        duration
+      };
+    }
+
+    function triggerCorticalWave(originVec) {
+      cortexUniforms.uPulseOrigin.value.copy(originVec);
+      cortexUniforms.uPulseTime.value = cortexUniforms.uTime.value;
+    }
+
+    const CORTEX_MODES = ['hologram', 'synaptic', 'xray', 'sculpted'];
+    let currentCortexModeIdx = 0;
+
+    function setCortexMode(modeName) {
+      const idx = CORTEX_MODES.indexOf(modeName);
+      if (idx === -1) return;
+      currentCortexModeIdx = idx;
+      cortexUniforms.uMode.value = idx;
+
+      document.querySelectorAll('.cortex-btn').forEach(btn => {
+        const active = btn.dataset.mode === modeName;
+        btn.className = active
+          ? 'cortex-btn px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/25 text-sky-200 border border-sky-400/40'
+          : 'cortex-btn px-2 py-0.5 rounded-full text-[10px] font-semibold text-slate-400 hover:text-white';
+      });
+      showToast(`Cortex Mode: ${modeName.toUpperCase()}`);
+    }
+
+    function openOrbDossier(orbId) {
+      const obj = orbObjects.find(o => o.data.id === orbId);
+      if (!obj) return;
+      const orb = obj.data;
+      activeOrbId = orbId;
+      activeResearchIdx = -1;
+
+      dossierBadge.textContent = orb.rare ? 'RARE FRONTIER ORB' : 'AI ORB';
+      dossierBadge.style.borderColor = `${orb.color}88`;
+      dossierBadge.style.color = orb.color;
+      dossierYear.textContent = orb.lobe;
+      dossierTitle.textContent = orb.name;
+      dossierSubtitle.textContent = orb.summary;
+
+      dossierBody.innerHTML = `
+        <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400">4 Research Crystals Inside This Orb</div>
+        <div class="space-y-2">
+          ${orb.research.map((r, i) => {
+            const done = discoveredSet.has(`${orb.id}:${i}`);
+            return `
+              <button data-crystal-btn="${i}" class="w-full text-left p-3 rounded-2xl bg-slate-900/80 hover:bg-slate-800/90 border ${done ? 'border-emerald-400/40' : 'border-slate-700/70'} transition">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-white text-xs">${r.title}</span>
+                  <span class="text-[10px] font-mono-tech ${done ? 'text-emerald-300' : 'text-slate-400'}">${done ? '✓ Found' : r.year}</span>
+                </div>
+                <div class="text-[10.5px] font-mono-tech text-sky-300 mt-1 truncate">${r.metric}</div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      dossierBody.querySelectorAll('[data-crystal-btn]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectCrystal(orb.id, Number(btn.dataset.crystalBtn), true);
+        });
+      });
+
+      dossierZoomInsideBtn.textContent = 'Zoom Straight Inside';
+      dossierZoomInsideBtn.onclick = () => flyToOrb(orb.id, true);
+      dossierNextBtn.onclick = () => {
+        const curIdx = AI_ORBS.findIndex(o => o.id === orb.id);
+        const nextOrb = AI_ORBS[(curIdx + 1) % AI_ORBS.length];
+        flyToOrb(nextOrb.id, true);
+      };
+
+      dossierDrawer.classList.remove('closed');
+    }
+
+    function selectCrystal(orbId, idx, flyCloser = true) {
+      const obj = orbObjects.find(o => o.data.id === orbId);
+      if (!obj || !obj.data.research[idx]) return;
+      const orb = obj.data;
+      const res = orb.research[idx];
+
+      activeOrbId = orbId;
+      activeResearchIdx = idx;
+      markDiscovered(orbId, idx);
+
+      if (flyCloser) {
+        const worldPos = new THREE.Vector3();
+        obj.crystals[idx].mesh.getWorldPosition(worldPos);
+        const dir = worldPos.clone().sub(obj.group.position).normalize();
+        const camDest = worldPos.clone().add(dir.multiplyScalar(4.2)).add(new THREE.Vector3(0, 1.1, 2.2));
+        animateCameraTo(camDest, worldPos, 850);
+        triggerCorticalWave(worldPos);
+      }
+
+      dossierBadge.textContent = `${orb.short} · CRYSTAL ${idx + 1}/4`;
+      dossierBadge.style.borderColor = `${orb.color}88`;
+      dossierBadge.style.color = orb.color;
+      dossierYear.textContent = res.year;
+      dossierTitle.textContent = res.title;
+      dossierSubtitle.textContent = res.source;
+
+      dossierBody.innerHTML = `
+        <div class="rounded-2xl bg-slate-950/90 border border-sky-400/30 p-3">
+          <div class="text-[9.5px] font-bold uppercase tracking-widest text-sky-400 mb-1">Core Equation / Breakthrough Metric</div>
+          <div class="font-mono-tech text-xs text-emerald-300 break-words">${res.metric}</div>
+        </div>
+        <p class="text-xs text-slate-200 leading-relaxed">${res.desc}</p>
+        <div class="rounded-xl bg-slate-900/70 border border-slate-700/60 p-3 text-[11px] text-slate-300">
+          <strong class="text-white">Brain Region:</strong> ${orb.lobe}<br/>
+          <strong class="text-white">Parent Orb:</strong> ${orb.name}
+        </div>
+      `;
+
+      dossierZoomInsideBtn.textContent = `← All ${orb.short} Crystals`;
+      dossierZoomInsideBtn.onclick = () => openOrbDossier(orb.id);
+      dossierNextBtn.onclick = () => {
+        const nextIdx = (idx + 1) % orb.research.length;
+        selectCrystal(orb.id, nextIdx, true);
+      };
+
+      dossierDrawer.classList.remove('closed');
+    }
+
+    function flyToOrb(orbId, zoomInside = true) {
+      clearComparisonBeam();
+      const obj = orbObjects.find(o => o.data.id === orbId);
+      if (!obj) return;
+      const target = obj.group.position.clone();
+      const offsetDist = zoomInside ? obj.data.radius * 1.48 : obj.data.radius * 3.1;
+      const dir = target.lengthSq() > 1 ? target.clone().normalize() : new THREE.Vector3(0, 0.2, 1).normalize();
+      const camDest = target.clone().add(dir.multiplyScalar(offsetDist)).add(new THREE.Vector3(0, 2.2, 3.2));
+      animateCameraTo(camDest, target, 1050);
+      triggerCorticalWave(target);
+      openOrbDossier(orbId);
+    }
+
+    function setAnatomicalView(view) {
+      clearComparisonBeam();
+      const map = {
+        overview: [new THREE.Vector3(0, 26, 132), new THREE.Vector3(0, 2, 0)],
+        front:    [new THREE.Vector3(0, 10, 128), new THREE.Vector3(0, 4, 0)],
+        back:     [new THREE.Vector3(0, 10, -128), new THREE.Vector3(0, 4, 0)],
+        top:      [new THREE.Vector3(0, 135, 10), new THREE.Vector3(0, 0, 0)],
+        bottom:   [new THREE.Vector3(0, -125, 18), new THREE.Vector3(0, 0, 0)],
+        left:     [new THREE.Vector3(-130, 14, 0), new THREE.Vector3(0, 2, 0)],
+        right:    [new THREE.Vector3(130, 14, 0), new THREE.Vector3(0, 2, 0)],
+        inside:   [new THREE.Vector3(0, 8, 18), new THREE.Vector3(0, 3, 0)]
+      };
+      const pair = map[view] || map.overview;
+      animateCameraTo(pair[0], pair[1], 1000);
+      triggerCorticalWave(new THREE.Vector3(0, 3, 0));
+    }
+
+    /* =========================================================================
+       9. GUIDED TOUR MODE
+       ========================================================================= */
+    let tourActive = false;
+    let tourTimer = null;
+    const TOUR_STOPS = ['wetware', 'thermo', 'evolving', 'neurobio', 'mamba', 'gemini', 'claude', 'chatgpt', 'deepseek', 'alphafold', 'core'];
+    let tourStep = 0;
+
+    function startTour() {
+      tourActive = true;
+      tourStep = 0;
+      tourBanner.classList.remove('hidden');
+      guidedTourBtn.classList.add('bg-amber-500/25', 'border-amber-400/50');
+      runTourStep();
+    }
+
+    function runTourStep() {
+      if (!tourActive) return;
+      const orbId = TOUR_STOPS[tourStep % TOUR_STOPS.length];
+      const orb = AI_ORBS.find(o => o.id === orbId);
+      tourBannerText.textContent = `Tour ${tourStep + 1}/${TOUR_STOPS.length}: Inside ${orb.name}`;
+      flyToOrb(orbId, true);
+      tourStep++;
+      tourTimer = setTimeout(runTourStep, 6500);
+    }
+
+    function stopTour() {
+      tourActive = false;
+      clearTimeout(tourTimer);
+      tourBanner.classList.add('hidden');
+      guidedTourBtn.classList.remove('bg-amber-500/25', 'border-amber-400/50');
+    }
+
+    /* =========================================================================
+       10. RAYCASTING (CLEAN TAP-VS-DRAG + DOUBLE-TAP TO ZOOM INSIDE)
+       ========================================================================= */
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downX = 0, downY = 0, downTime = 0, lastTapTime = 0;
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      downX = e.clientX;
+      downY = e.clientY;
+      downTime = performance.now();
+      if (tourActive) stopTour();
+      camTween = null;
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+      const dt = performance.now() - downTime;
+      if (moved > 10 || dt > 320) return; // was a drag/orbit
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+      if (!hits.length) return;
+
+      const hitData = hits[0].object.userData;
+      const now = performance.now();
+      const isDoubleTap = (now - lastTapTime) < 340;
+      lastTapTime = now;
+
+      if (hitData.type === 'crystal') {
+        selectCrystal(hitData.orbId, hitData.researchIdx, true);
+      } else if (hitData.type === 'orb') {
+        if (isDoubleTap || activeOrbId === hitData.orbId) {
+          flyToOrb(hitData.orbId, true);
+        } else {
+          flyToOrb(hitData.orbId, false);
+        }
+      }
+    });
+
+    /* =========================================================================
+       11. BRAIN-ONLY AI NAVIGATOR CHAT (Gemini API + Bulletproof Local Router)
+       ========================================================================= */
+    function localCommandFallback(raw) {
+      const q = raw.toLowerCase().trim();
+
+      if (/(credit|who made|creator|kaid|built)/.test(q)) {
+        return {
+          reply: 'AI Brain Atlas 3D was created by Kaid (Creator & Creative Director) and built with Gemini (AI Co-Builder & Research Partner), featuring 22 frontier AI orbs and 88 real 2024–2026 research breakthroughs!',
+          action: { type: 'set_view', view: 'overview' }
+        };
+      }
+      if (/(donate|support|sponsor|buy|company|license)/.test(q)) {
+        donateModal.classList.remove('hidden');
+        return {
+          reply: 'Opening the Support & Licensing window! Companies and supporters can back Kaid or reach out about licensing the 3D atlas.',
+          action: { type: 'none' }
+        };
+      }
+      if (/(surprise|random|rare discovery)/.test(q)) {
+        const rareOrbs = AI_ORBS.filter(o => o.rare);
+        const pick = rareOrbs[Math.floor(Math.random() * rareOrbs.length)];
+        const idx = Math.floor(Math.random() * pick.research.length);
+        return {
+          reply: `Flying to a rare 2025–2026 discovery inside ${pick.name}: "${pick.research[idx].title}" — ${pick.research[idx].desc}`,
+          action: { type: 'fly_to_research', orbId: pick.id, idx }
+        };
+      }
+      if (/(tour|auto|guide)/.test(q)) {
+        return {
+          reply: 'Launching the Cinematic Guided Tour across the rarest 2025–2026 AI orbs!',
+          action: { type: 'toggle_tour', start: true }
+        };
+      }
+      if (/(spin|rotate|orbit)/.test(q)) {
+        autoSpin = !autoSpin;
+        return {
+          reply: autoSpin ? 'Activating slow 360° orbital spin around the AI Brain.' : 'Paused 360° orbital spin.',
+          action: { type: 'none' }
+        };
+      }
+      if (/(xray|x-ray)/.test(q) && /top/.test(q)) {
+        setCortexMode('xray');
+        return {
+          reply: 'Switching to X-Ray Cortex Mode and flying to the superior Top-Down anatomical view.',
+          action: { type: 'set_view', view: 'top' }
+        };
+      }
+      if (/synaptic/.test(q)) {
+        return { reply: 'Activating Synaptic Neon Cortex Mode—highlighting live cortical sulci pathways!', action: { type: 'set_cortex_mode', mode: 'synaptic' } };
+      }
+      if (/(xray|x-ray)/.test(q)) {
+        return { reply: 'Switching to X-Ray Cortex Mode for transparent deep-lobe visibility.', action: { type: 'set_cortex_mode', mode: 'xray' } };
+      }
+      if (/sculpt/.test(q)) {
+        return { reply: 'Switching to Sculpted Anatomical Mode to highlight cortical gyri and sulci folds.', action: { type: 'set_cortex_mode', mode: 'sculpted' } };
+      }
+      if (/hologram/.test(q)) {
+        return { reply: 'Restoring Hologram Cortex Mode.', action: { type: 'set_cortex_mode', mode: 'hologram' } };
+      }
+
+      // Check for comparison between two AIs
+      const matchedOrbs = AI_ORBS.filter(o => {
+        const keys = [o.id, o.name.toLowerCase(), o.short.toLowerCase()];
+        if (o.id === 'wetware') keys.push('living', 'neuron', 'organoid', 'bio', 'cortical');
+        if (o.id === 'thermo') keys.push('thermodynamic', 'extropic', 'photonic', 'laser', 'light', 'chip');
+        if (o.id === 'evolving') keys.push('darwin', 'godel', 'gödel', 'self-rewriting', 'sakana', 'coconut', 'neuralese', 'alphaevolve', 'ctm');
+        if (o.id === 'neurobio') keys.push('attribution', 'biology', 'circuit', 'blt', 'byte', 'turboquant', 'symbolic', 'tokenizer');
+        if (o.id === 'mamba') keys.push('titan', 'bitnet', 'jepa', 'post-transformer', 'ssm');
+        if (o.id === 'frontier') keys.push('liquid', 'grokking', 'eagle', 'diffusion llm');
+        return keys.some(k => q.includes(k));
+      });
+
+      if (/(compare|vs|versus|between)/.test(q) && matchedOrbs.length >= 2) {
+        const a = matchedOrbs[0], b = matchedOrbs[1];
+        return {
+          reply: `Firing a 3D Synaptic Comparison Beam between ${a.name} (${a.lobe}) and ${b.name} (${b.lobe})!`,
+          action: { type: 'compare', a: a.id, b: b.id }
+        };
+      }
+
+      // Exact research crystal match
+      for (const orb of AI_ORBS) {
+        for (let i = 0; i < orb.research.length; i++) {
+          const t = orb.research[i].title.toLowerCase();
+          if (q.includes(t) || t.split(' ').some(w => w.length > 5 && q.includes(w))) {
+            return {
+              reply: `Zooming inside ${orb.name} to "${orb.research[i].title}" (${orb.research[i].year}): ${orb.research[i].desc}`,
+              action: { type: 'fly_to_research', orbId: orb.id, idx: i }
+            };
+          }
+        }
+      }
+
+      if (matchedOrbs.length >= 1) {
+        const orb = matchedOrbs[0];
+        return {
+          reply: `Flying straight inside ${orb.name} in the ${orb.lobe}. ${orb.summary}`,
+          action: { type: 'fly_to_orb', orbId: orb.id }
+        };
+      }
+
+      // Anatomical views
+      for (const v of ['overview', 'front', 'back', 'top', 'bottom', 'left', 'right', 'inside', 'reset']) {
+        if (q.includes(v)) {
+          const targetView = v === 'reset' ? 'overview' : v;
+          return {
+            reply: `Moving camera to the ${targetView.toUpperCase()} view of the 3D AI Brain.`,
+            action: { type: 'set_view', view: targetView }
+          };
+        }
+      }
+
+      return {
+        reply: 'I am the Brain-Only Navigator for AI Brain Atlas 3D (22 Orbs · 88 Discoveries). Try asking me to fly inside "Wetware", "Thermodynamic Chips", "Self-Evolving AI", "LLM Biology", "Gemini", or "compare Claude and ChatGPT"!',
+        action: { type: 'none' }
+      };
+    }
+
+    function executeNavAction(action) {
+      if (!action || action.type === 'none') return;
+      if (action.type === 'fly_to_orb') flyToOrb(action.orbId, true);
+      else if (action.type === 'fly_to_research') selectCrystal(action.orbId, action.idx, true);
+      else if (action.type === 'compare') showComparisonBeam(action.a, action.b);
+      else if (action.type === 'set_view') setAnatomicalView(action.view);
+      else if (action.type === 'set_cortex_mode') setCortexMode(action.mode);
+      else if (action.type === 'toggle_tour') action.start ? startTour() : stopTour();
+    }
+
+    async function handleChatQuery(promptText) {
+      const clean = promptText.trim();
+      if (!clean) return;
+      chatReplyText.textContent = 'Navigating 3D neural atlas...';
+
+      if (GEMINI_API_KEY) {
+        try {
+          const orbCatalog = AI_ORBS.map(o => `${o.id}: ${o.name} (${o.research.map(r => r.title).join(', ')})`).join('\n');
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_API_KEY}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: clean }] }],
+              systemInstruction: {
+                parts: [{
+                  text: `You are the Brain-Only AI Navigator inside "AI Brain Atlas 3D" (created by Kaid, built with Gemini). ONLY discuss this 3D AI Brain and its 22 AI Orbs / 88 research discoveries:\n${orbCatalog}\nReturn STRICT JSON: {"reply":"1-2 concise sentences","action":{"type":"fly_to_orb|fly_to_research|compare|set_view|set_cortex_mode|toggle_tour|none","orbId":"","idx":0,"a":"","b":"","view":"overview","mode":"hologram","start":true}}`
+                }]
+              },
+              generationConfig: { responseMimeType: 'application/json' }
+            })
+          });
+          const json = await res.json();
+          const parsed = JSON.parse(json.candidates[0].content.parts[0].text);
+          chatReplyText.textContent = parsed.reply || 'Navigating...';
+          executeNavAction(parsed.action);
+          return;
+        } catch (_) {
+          // Seamless fallback below
+        }
+      }
+
+      const fallback = localCommandFallback(clean);
+      chatReplyText.textContent = fallback.reply;
+      executeNavAction(fallback.action);
+    }
+
+    chatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = chatInput.value;
+      chatInput.value = '';
+      handleChatQuery(val);
+    });
+
+    document.querySelectorAll('.chip-btn').forEach(btn => {
+      btn.addEventListener('click', () => handleChatQuery(btn.dataset.prompt));
+    });
+
+    /* =========================================================================
+       12. UI BUTTONS, MODALS & MOBILE CONTROLS
+       ========================================================================= */
+    document.querySelectorAll('.cortex-btn').forEach(btn => {
+      btn.addEventListener('click', () => setCortexMode(btn.dataset.mode));
+    });
+
+    closeDossierBtn.addEventListener('click', () => dossierDrawer.classList.add('closed'));
+    guidedTourBtn.addEventListener('click', () => tourActive ? stopTour() : startTour());
+    stopTourBtn.addEventListener('click', stopTour);
+
+    // Zen Mode
+    const zenBtn = document.getElementById('zenBtn');
+    const exitZenBtn = document.getElementById('exitZenBtn');
+    zenBtn.addEventListener('click', () => {
+      document.body.classList.add('zen-mode');
+      exitZenBtn.classList.remove('hidden');
+    });
+    exitZenBtn.addEventListener('click', () => {
+      document.body.classList.remove('zen-mode');
+      exitZenBtn.classList.add('hidden');
+    });
+
+    // Credits Modal
+    document.getElementById('creditsBtn').addEventListener('click', () => creditsModal.classList.remove('hidden'));
+    document.getElementById('closeCreditsBtn').addEventListener('click', () => creditsModal.classList.add('hidden'));
+    document.getElementById('openDonateFromCredits').addEventListener('click', () => {
+      creditsModal.classList.add('hidden');
+      donateModal.classList.remove('hidden');
+    });
+    document.getElementById('resetProgressBtn').addEventListener('click', () => {
+      discoveredSet.clear();
+      try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+      updateDiscoveryUI();
+      showToast('Discovery progress reset to 0 / 88');
+    });
+
+    // Performance toggle
+    document.querySelectorAll('.perf-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        perfMode = btn.dataset.perf;
+        applyPixelRatio();
+        document.querySelectorAll('.perf-btn').forEach(b => {
+          b.className = b.dataset.perf === perfMode
+            ? 'perf-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-sky-500/25 text-sky-200 border border-sky-400/40'
+            : 'perf-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-slate-300';
+        });
+        showToast(`Graphics Quality: ${perfMode.toUpperCase()}`);
+      });
+    });
+
+    // Donate Modal + iFrame-safe Copy
+    document.getElementById('donateBtn').addEventListener('click', () => donateModal.classList.remove('hidden'));
+    document.getElementById('closeDonateBtn').addEventListener('click', () => donateModal.classList.add('hidden'));
+    document.getElementById('copyEmailBtn').addEventListener('click', () => {
+      const ta = document.createElement('textarea');
+      ta.value = DONATE_CONFIG.businessEmail;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast('Business email copied!'); }
+      catch (_) { showToast(DONATE_CONFIG.businessEmail); }
+      document.body.removeChild(ta);
+    });
+
+    // Mobile One-Handed Zoom & Reset Helpers
+    function zoomByFactor(factor) {
+      const dir = camera.position.clone().sub(controls.target);
+      dir.multiplyScalar(factor);
+      if (dir.length() < controls.minDistance) dir.setLength(controls.minDistance);
+      if (dir.length() > controls.maxDistance) dir.setLength(controls.maxDistance);
+      camera.position.copy(controls.target).add(dir);
+    }
+    document.getElementById('mobZoomIn').addEventListener('click', () => zoomByFactor(0.76));
+    document.getElementById('mobZoomOut').addEventListener('click', () => zoomByFactor(1.32));
+    document.getElementById('mobCycleMode').addEventListener('click', () => {
+      setCortexMode(CORTEX_MODES[(currentCortexModeIdx + 1) % CORTEX_MODES.length]);
+    });
+    document.getElementById('mobReset').addEventListener('click', () => setAnatomicalView('overview'));
+
+    // Resize Handler
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    /* =========================================================================
+       13. MAIN ANIMATION LOOP (60fps WebGL + Smooth 2D Label Projection)
+       ========================================================================= */
+    const clock = new THREE.Clock();
+    const tmpVec = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+      cortexUniforms.uTime.value = t;
+
+      // Smooth camera flight tween
+      if (camTween) {
+        const p = Math.min(1, (performance.now() - camTween.startTime) / camTween.duration);
+        const ease = 1 - Math.pow(1 - p, 3);
+        camera.position.lerpVectors(camTween.startPos, camTween.endPos, ease);
+        controls.target.lerpVectors(camTween.startTarget, camTween.endTarget, ease);
+        if (p >= 1) camTween = null;
+      } else if (autoSpin) {
+        const offset = camera.position.clone().sub(controls.target);
+        offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.0035);
+        camera.position.copy(controls.target).add(offset);
+      }
+
+      controls.update();
+
+      // Gentle breathing of the brain & rotation of micro-neurons
+      brainGroup.position.y = Math.sin(t * 0.7) * 0.55;
+      microNeurons.rotation.y = t * 0.012;
+
+      // Determine nearest orb & auto-fade cortex/orb shells as user zooms inside
+      let nearestOrb = null;
+      let nearestDist = Infinity;
+
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+
+      orbObjects.forEach((obj) => {
+        const worldPos = obj.group.position.clone().add(brainGroup.position);
+        const dist = camera.position.distanceTo(worldPos);
+
+        if (dist < nearestDist) {
+          nearestDist = dist;
+          nearestOrb = obj;
+        }
+
+        // Rotate orbital rings & pulse nucleus
+        obj.ring1.rotation.z = t * 0.45;
+        obj.ring2.rotation.y = -t * 0.38;
+        const pulseScale = 1 + 0.14 * Math.sin(t * 2.8 + obj.data.pos[0]);
+        obj.coreMesh.scale.setScalar(pulseScale);
+
+        // Smooth Fresnel glass fade as camera enters the orb!
+        const shellOpacity = THREE.MathUtils.clamp((dist - obj.data.radius * 0.95) / (obj.data.radius * 1.4), 0.08, 0.78);
+        obj.shellMat.uniforms.uOpacity.value = shellOpacity;
+        obj.shellMat.uniforms.uTime.value = t;
+
+        // Project Orb HTML label
+        tmpVec.copy(worldPos);
+        tmpVec.y += obj.data.radius + 1.4;
+        tmpVec.project(camera);
+
+        if (tmpVec.z < 1 && dist > obj.data.radius * 1.55) {
+          const sx = (tmpVec.x * 0.5 + 0.5) * w;
+          const sy = (-tmpVec.y * 0.5 + 0.5) * h;
+          obj.labelEl.style.display = 'block';
+          obj.labelEl.style.transform = `translate(-50%, -50%) translate(${sx}px, ${sy}px)`;
+          obj.labelEl.style.opacity = dist < 175 ? '0.95' : '0.45';
+          obj.labelEl.classList.toggle('selected', activeOrbId === obj.data.id);
+        } else {
+          obj.labelEl.style.display = 'none';
+        }
+
+        // Orbit & project internal Research Crystals when near/inside orb
+        const showCrystals = dist < obj.data.radius * 4.4;
+        obj.crystals.forEach((c) => {
+          const a = c.angle + t * 0.32;
+          c.mesh.position.set(
+            Math.cos(a) * c.orbitR,
+            c.elev + Math.sin(t * 1.6 + c.idx) * 0.35,
+            Math.sin(a) * c.orbitR
+          );
+          c.mesh.rotation.y = t * 1.1;
+          c.mesh.rotation.x = t * 0.7;
+
+          if (showCrystals) {
+            c.mesh.getWorldPosition(tmpVec);
+            tmpVec.y += 1.05;
+            tmpVec.project(camera);
+            if (tmpVec.z < 1) {
+              const cx = (tmpVec.x * 0.5 + 0.5) * w;
+              const cy = (-tmpVec.y * 0.5 + 0.5) * h;
+              c.labelEl.style.display = 'block';
+              c.labelEl.style.transform = `translate(-50%, -50%) translate(${cx}px, ${cy}px)`;
+              c.labelEl.style.opacity = THREE.MathUtils.clamp((obj.data.radius * 4.2 - dist) / 8, 0, 1).toFixed(2);
+            } else {
+              c.labelEl.style.display = 'none';
+            }
+          } else {
+            c.labelEl.style.display = 'none';
+          }
+        });
+      });
+
+      // Fade outer brain cortex smoothly when zoomed deep inside
+      const camFromOrigin = camera.position.length();
+      cortexUniforms.uZoomFade.value = THREE.MathUtils.clamp((camFromOrigin - 24) / 48, 0.16, 1.0);
+
+      // Update Depth & Location indicator
+      if (nearestOrb && nearestDist < nearestOrb.data.radius * 2.2) {
+        depthLabelEl.textContent = `INSIDE ${nearestOrb.data.short.toUpperCase()}`;
+        depthDotEl.style.background = nearestOrb.data.color;
+      } else if (nearestOrb && nearestDist < nearestOrb.data.radius * 4.5) {
+        depthLabelEl.textContent = `APPROACHING ${nearestOrb.data.short.toUpperCase()}`;
+        depthDotEl.style.background = '#facc15';
+      } else {
+        depthLabelEl.textContent = 'MACRO CORTEX';
+        depthDotEl.style.background = '#38bdf8';
+      }
+
+      // Advance synaptic light pulses along curved neural highways
+      pulseParticles.forEach((p) => {
+        p.t = (p.t + p.speed * 0.016) % 1;
+        p.curve.getPointAt(p.t, p.mesh.position);
+      });
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('load', () => {
+      animate();
+    });
+  </script>
+</body>
+</html>
